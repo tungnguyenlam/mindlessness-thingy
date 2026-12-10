@@ -1,0 +1,26 @@
+title: Nemotron 3 Nano (30B-A3B)
+note: nemotron-3-nano
+family: nemotron
+params_total: { v: 31.6e9, source: nemotron-3-nano-report, where: "§2.1" }
+params_active: { v: 3.2e9, note: "3.6B including embeddings", source: nemotron-3-nano-report, where: "§2.1" }
+layers: { v: 52, source: nemotron-3-nano-config, where: num_hidden_layers }
+layer_pattern: { v: "M E M E M A E M E M E M A E M E M E M A E M E M E M A E M E M E M A E M E M E M E M A E M E M E M E M E", source: nemotron-3-nano-config, where: "hybrid_override_pattern (M Mamba-2, E MoE, * attention): 23 / 23 / 6" }
+hidden_size: { v: 2688, source: nemotron-3-nano-config, where: hidden_size }
+vocab_size: { v: 131072, source: nemotron-3-nano-config, where: vocab_size }
+tie_embeddings: { v: false, source: nemotron-3-nano-config, where: tie_word_embeddings }
+norm: { v: "RMSNorm, ε = 10⁻⁵", source: nemotron-3-nano-report, where: "§2.1 (RMSNorm); config norm_eps" }
+attention: { v: gqa, source: nemotron-3-nano-report, where: "Table 1" }
+heads: { v: 32, source: nemotron-3-nano-config, where: num_attention_heads }
+kv_heads: { v: 2, source: nemotron-3-nano-config, where: num_key_value_heads }
+head_dim: { v: 128, source: nemotron-3-nano-config, where: head_dim }
+ffn: { v: moe, source: nemotron-3-nano-report, where: "§2.1" }
+ffn_activation: { v: squared ReLU, source: nemotron-3-nano-config, where: "mlp_hidden_act: relu2" }
+routed_experts: { v: 128, source: nemotron-3-nano-config, where: n_routed_experts }
+active_experts: { v: 6, source: nemotron-3-nano-config, where: num_experts_per_tok }
+shared_experts: { v: 1, note: "twice an expert's width; report Table 1 counts 2", source: nemotron-3-nano-config, where: "n_shared_experts; moe_shared_expert_intermediate_size 3712 = 2 × 1856; report Table 1 counts 2" }
+expert_hidden: { v: 1856, source: nemotron-3-nano-config, where: moe_intermediate_size }
+router_scoring: { v: sigmoid, source: nemotron-3-nano-report, where: "§2.1 (learnt MLP router with sigmoid gating)" }
+routed_scaling: { v: 2.5, source: nemotron-3-nano-config, where: routed_scaling_factor }
+mtp_depth: { v: 0, display: none, source: nemotron-3-super-report, where: "Abstract, §1 (Super is the first in the family with MTP); no MTP keys in the Nano config" }
+context_length: { v: 1048576, display: 1M, source: nemotron-3-nano-report, where: "Abstract (HF config default 262144)" }
+training_tokens: { v: 25e12, source: nemotron-3-nano-report, where: "§1, §2.4" }

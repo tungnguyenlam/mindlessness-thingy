@@ -1,0 +1,13 @@
+title: Nemotron 3.5 Super VL (120B-A12B)
+note: nemotron-3-5-super-vl
+family: nemotron
+extends: nemotron-3-super
+params_total: { v: 120e9, display: 120B, note: "124.45B including the vision encoder and MTP head (§4.1)", source: nemotron-3-5-report, where: "Abstract; §4.1" }
+params_active: { v: 12e9, display: 12B, source: nemotron-3-5-report, where: "Abstract" }
+layers: { v: 88, source: nemotron-3-5-super-vl-config, where: "llm_config.layers_block_type (88 entries)" }
+layer_pattern: { v: "M E M E M E M A E M E M E M E M A E M E M E M E M A E M E M E M E M E M A E M E M E M E M E M A E M E M E M E M E M A E M E M E M E M E M A E M E M E M E M A E M E M E M E M E", source: nemotron-3-5-super-vl-config, where: "llm_config.layers_block_type (same order as Super 3)" }
+hidden_size: { v: 4096, source: nemotron-3-5-super-vl-config, where: llm_config.hidden_size }
+routed_experts: { v: 512, source: nemotron-3-5-super-vl-config, where: llm_config.n_routed_experts }
+active_experts: { v: 22, source: nemotron-3-5-super-vl-config, where: llm_config.num_experts_per_tok }
+mtp_depth: { v: 1, note: "one head with shared weights, applied recursively to draft", source: nemotron-3-5-report, where: "§1, §2.1; config num_nextn_predict_layers" }
+context_length: { v: 1048576, display: 1M, source: nemotron-3-5-super-vl-config, where: llm_config.max_position_embeddings }

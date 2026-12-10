@@ -1,0 +1,8 @@
+title: NVIDIA-Nemotron-3-Nano-30B-A3B-BF16 config.json (Hugging Face)
+short: Nemotron 3 Nano config
+authors: NVIDIA
+year: 2025
+url: https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16/blob/main/config.json
+type: config
+accessed: 2026-12-10
+notes: The layer order is in hybrid_override_pattern (M = Mamba-2, E = MoE, * = attention). No MTP or MoE-latent keys.

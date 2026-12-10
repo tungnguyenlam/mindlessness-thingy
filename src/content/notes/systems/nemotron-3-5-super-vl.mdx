@@ -9,23 +9,44 @@ contrasts_with: []
 related: [nvfp4, deepseek-v4-1-flash]
 sources: [nemotron-3-5-report, nemotron-3-5-super-vl-config, nemotron-3-5-super-vl-card, nemotron-3-nano-omni-report, nemotron-3-super-report, nemotron-3-nano-report, nemotron-3-ultra-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
 The language backbone is [[nemotron-3-super]], unchanged. The config lists the same 88-layer pattern of Mamba-2, MoE and attention layers <Cite id="nemotron-3-5-super-vl-config" where="llm_config.layers_block_type" />. The tech report has no architecture section and defers to the Nemotron 3 Super report <Cite id="nemotron-3-5-report" where="§1" />. What is new is around the backbone: image and video input, the speculative-decoding head, a longer training pipeline, and how it's quantized for release.
 
 ## The whole model
 
+<ModelOverview model="nemotron-3-5-super-vl" caption="The language backbone, drawn from the data. It is Nemotron 3 Super's, layer for layer; the image path that feeds it is drawn further down." />
+
+<ModelSpec model="nemotron-3-5-super-vl" diff title="What the 3.5 VL data changes from Nemotron 3 Super" />
+
+<Spec
+  title="Vision and sizes the model data has no field for"
+  rows={[
+    { label: 'Exact count incl. vision and MTP', value: '124.453B', source: 'nemotron-3-5-report', where: '§4.1' },
+    { label: 'MoE latent width ℓ', value: 1024, source: 'nemotron-3-5-super-vl-config', where: 'llm_config.moe_latent_size' },
+    { label: 'Vision encoder', value: 'ViT-H, patch 16', source: 'nemotron-3-5-super-vl-config', where: 'vision_config.args.model' },
+    { label: 'Vision width / layers / heads', value: '1280 / 32 / 16', source: 'nemotron-3-5-super-vl-config', where: 'vision_config' },
+    { label: 'Patches per image', value: '1024–13312', source: 'nemotron-3-5-super-vl-config', where: 'vision_config.min_num_patches, max_num_patches' },
+    { label: 'Inputs / outputs', value: 'text, images, video / text', source: 'nemotron-3-5-super-vl-card', where: 'Model Summary' },
+    { label: 'Release', value: '2026-10-15', source: 'nemotron-3-5-super-vl-card', where: 'Release Date' },
+  ]}
+/>
+
+## What changed from Nemotron 3 Super
+
+### Seeing images and video
+
 <ArchDiagram
-  title="Nemotron 3.5 Super VL end to end"
+  title="Where images and video join the backbone"
   caption="Images and video frames go through C-RADIO and a connector, then join the text tokens in one sequence. The MTP head drafts tokens and shares the output head with the main model. Click a block to open its note."
   blocks={[
-    { id: 'img', label: 'Image / video frames', role: 'activation', col: 0, row: 0 },
-    { id: 'txt', label: 'Text tokens', role: 'activation', col: 2, row: 0 },
-    { id: 'radio', label: 'C-RADIO encoder', sub: 'ViT-H/16, 32 layers', role: 'weight', col: 0, row: 1, link: 'c-radio' },
+    { id: 'img', label: 'Image / video frames', sub: 'H × W pixels', role: 'activation', col: 0, row: 0 },
+    { id: 'txt', label: 'Text tokens', sub: 'token ids', role: 'activation', col: 2, row: 0 },
+    { id: 'radio', label: 'C-RADIO encoder', sub: 'vision transformer', role: 'weight', col: 0, row: 1, link: 'c-radio' },
     { id: 'conn', label: 'Connector', sub: 'downsample + MLP', role: 'weight', col: 0, row: 2, link: 'vision-language-connector' },
-    { id: 'seq', label: 'One token sequence', sub: 'up to 1M tokens', role: 'activation', col: 1, row: 3 },
-    { id: 'bb', label: 'Hybrid backbone', sub: '88 layers, 12B active', role: 'op', col: 1, row: 4, link: 'nemotron-3-super' },
+    { id: 'seq', label: 'One token sequence', sub: 'T × d', role: 'activation', col: 1, row: 3 },
+    { id: 'bb', label: 'Hybrid backbone', sub: 'L hybrid layers', role: 'op', col: 1, row: 4, link: 'nemotron-3-super' },
     { id: 'head', label: 'LM head', role: 'weight', col: 1, row: 5 },
     { id: 'mtp', label: 'MTP head', sub: 'attention + MoE, recursive', role: 'weight', col: 2, row: 5, link: 'mtp' },
   ]}
@@ -40,29 +61,6 @@ The language backbone is [[nemotron-3-super]], unchanged. The config lists the s
     { from: 'mtp', to: 'head', dashed: true },
   ]}
 />
-
-<Spec
-  title="Nemotron 3.5 Super VL at a glance"
-  rows={[
-    { label: 'Total / active parameters', value: '120B / 12B', source: 'nemotron-3-5-super-vl-card', where: 'Model Summary' },
-    { label: 'Exact count incl. vision and MTP', value: '124.453B', source: 'nemotron-3-5-report', where: '§4.1' },
-    { label: 'Backbone layers', value: 88, source: 'nemotron-3-5-super-vl-config', where: 'llm_config.layers_block_type' },
-    { label: 'Mamba-2 / MoE / attention layers', value: '40 / 40 / 8', source: 'nemotron-3-5-super-vl-config', where: 'llm_config.layers_block_type' },
-    { label: 'Routed experts / active', value: '512 / 22', source: 'nemotron-3-5-super-vl-config', where: 'n_routed_experts, num_experts_per_tok' },
-    { label: 'MoE latent width', value: 1024, source: 'nemotron-3-5-super-vl-config', where: 'moe_latent_size' },
-    { label: 'MTP layers', value: 1, source: 'nemotron-3-5-super-vl-config', where: 'num_nextn_predict_layers' },
-    { label: 'Vision encoder', value: 'ViT-H, patch 16', source: 'nemotron-3-5-super-vl-config', where: 'vision_config.args.model' },
-    { label: 'Vision width / layers / heads', value: '1280 / 32 / 16', source: 'nemotron-3-5-super-vl-config', where: 'vision_config' },
-    { label: 'Patches per image', value: '1024–13312', source: 'nemotron-3-5-super-vl-config', where: 'vision_config.min_num_patches, max_num_patches' },
-    { label: 'Context length', value: 'up to 1M tokens', source: 'nemotron-3-5-super-vl-card', where: 'Model Summary' },
-    { label: 'Inputs / outputs', value: 'text, images, video / text', source: 'nemotron-3-5-super-vl-card', where: 'Model Summary' },
-    { label: 'Release', value: '2026-10-15', source: 'nemotron-3-5-super-vl-card', where: 'Release Date' },
-  ]}
-/>
-
-## What changed from Nemotron 3 Super
-
-### Seeing images and video
 
 The base model is text-only. Vision joins during supervised fine-tuning: first a warm-up stage for the vision projector, then two SFT stages that train the language and vision parts together, on packed sequences of up to 524,288 tokens <Cite id="nemotron-3-5-report" where="§3.1" />.
 
