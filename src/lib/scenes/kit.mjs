@@ -192,22 +192,23 @@ export const smooth = (t) => {
 };
 /**
  * A vector as a row (or column) of cells, each showing its number and shaded by its size.
- * values: numbers; opts: cell (px), gap, role (act, wt, cache, route, op), max (|value| that is
+ * values: numbers; opts: cell (px), w (cell width, default cell), gap, role (act, wt, cache, route, op), max (|value| that is
  * fully shaded, default the largest), fmt (number → string, default f1), vertical, hot (indices
  * outlined), labels (one short label per cell, drawn outside), dim (indices drawn faint).
  */
-export function cells(x, y, values, { cell = 20, gap = 2, role = 'act', max, fmt = f1, vertical = false, hot = [], labels, dim = [], numbers = true } = {}) {
+export function cells(x, y, values, { cell = 20, w, gap = 2, role = 'act', max, fmt = f1, vertical = false, hot = [], labels, dim = [], numbers = true } = {}) {
+  const cw = w ?? cell; // a cell may be wider than tall, to fit longer numbers
   const m = max ?? Math.max(1e-9, ...values.map(Math.abs));
   return values
     .map((v, i) => {
-      const cx = vertical ? x : x + i * (cell + gap);
+      const cx = vertical ? x : x + i * (cw + gap);
       const cy = vertical ? y + i * (cell + gap) : y;
       const u = clamp(Math.abs(v) / m, 0, 1);
       const faint = dim.includes(i);
-      let g = rect(cx, cy, cell, cell, `${role}${hot.includes(i) ? ' hot' : ''}`, { opacity: faint ? 0.4 : undefined });
-      if (!faint) g += rect(cx + 0.7, cy + 0.7, cell - 1.4, cell - 1.4, `${role} solid`, { 'fill-opacity': 0.88 * u });
-      if (numbers) g += text(cx + cell / 2, cy + cell / 2 + 3.5, fmt(v), `ts tc tm num${u > 0.62 && !faint ? ' on' : ''}`);
-      if (labels?.[i] != null) g += vertical ? text(cx - 4, cy + cell / 2 + 3.5, labels[i], 'ts te') : text(cx + cell / 2, cy - 4, labels[i], 'ts tc');
+      let g = rect(cx, cy, cw, cell, `${role}${hot.includes(i) ? ' hot' : ''}`, { opacity: faint ? 0.4 : undefined });
+      if (!faint) g += rect(cx + 0.7, cy + 0.7, cw - 1.4, cell - 1.4, `${role} solid`, { 'fill-opacity': 0.88 * u });
+      if (numbers) g += text(cx + cw / 2, cy + cell / 2 + 3.5, fmt(v), `ts tc tm num${u > 0.62 && !faint ? ' on' : ''}`);
+      if (labels?.[i] != null) g += vertical ? text(cx - 4, cy + cell / 2 + 3.5, labels[i], 'ts te') : text(cx + cw / 2, cy - 4, labels[i], 'ts tc');
       return g;
     })
     .join('');
