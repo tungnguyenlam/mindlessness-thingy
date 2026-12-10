@@ -2,8 +2,14 @@
 // A layer pattern drawn as a strip: one column per layer, one cell per sublayer, coloured by the
 // fixed sublayer → role mapping in src/lib/models/fields.mjs (attention = cache, MoE = route,
 // dense FFN = weight, conv = op, Mamba = activation). `mini` fits in a table cell.
+// The full strip shows the pattern's structure (src/lib/models/pattern.mjs): a repeating block or
+// a few runs get a small gap between them, and a ruler under the cells numbers the layers, so a
+// 60- to 90-layer stack reads without counting cells. Its size is in rem (the root is 17px up to
+// laptop widths), so on big screens it grows with the type around it.
+// restorable: none, static SVG.
 import { parsePattern } from '../../lib/models/data.mjs';
 import { SUBLAYERS } from '../../lib/models/fields.mjs';
+import { patternGroups, rulerTicks } from '../../lib/models/pattern.mjs';
 
 interface Props {
   pattern: string;
@@ -14,24 +20,41 @@ interface Props {
 const { pattern, mini = false, attentionLabel } = Astro.props;
 const layers = parsePattern(pattern);
 const depth = Math.max(...layers.map((l) => l.length));
-const W = mini ? Math.max(1.6, Math.min(6, 150 / layers.length)) : Math.max(6, Math.min(18, 640 / layers.length));
+// Full strips: a gap between repeats or runs, and a numbered ruler. The gaps come out of the same
+// width budget as the cells, so a strip never grows wider than before.
+const groups = mini ? null : patternGroups(layers);
+const GROUP_GAP = groups ? 4 : 0;
+const gapsW = groups ? (groups.groups.length - 1) * GROUP_GAP : 0;
+const W = mini ? Math.max(1.6, Math.min(6, 150 / layers.length)) : Math.max(6, Math.min(18, (620 - gapsW) / layers.length));
 const H = mini ? 7 : 22;
 const GAP = mini ? (W > 3 ? 0.8 : 0.4) : 2;
-const width = layers.length * W;
-const height = depth * H + (depth - 1) * (mini ? 1 : 3);
+const ROWGAP = mini ? 1 : 3;
+const groupOf = layers.map((_, i) => (groups ? groups.groups.findIndex(([a, b]) => i >= a && i <= b) : 0));
+const x = (i: number) => i * W + groupOf[i] * GROUP_GAP;
+const cellsH = depth * H + (depth - 1) * ROWGAP;
+const RULER = mini ? 0 : 16;
+const width = x(layers.length - 1) + W;
+const height = cellsH + RULER;
+const ticks = mini ? [] : rulerTicks(layers.length, W, groups?.kind === 'period' ? groups.p : 0);
 const name = (c: string) => (c === 'A' && attentionLabel ? attentionLabel : SUBLAYERS[c as keyof typeof SUBLAYERS].label);
 const desc = layers.map((l, i) => `Layer ${i + 1}: ${l.map(name).join(' + ')}`).join('\n');
 ---
 
-<svg class:list={['strip', { mini }]} viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={`${layers.length} layers: ${pattern}`}>
+<svg
+  class:list={['strip', { mini }]}
+  viewBox={`0 0 ${width} ${height}`}
+  width={width}
+  height={height}
+  style={mini ? undefined : `width:${+(width / 17).toFixed(3)}rem;height:auto`}
+  role="img" aria-label={`${layers.length} layers: ${pattern}`}>
   <title>{mini ? `${pattern}\n${desc}` : pattern}</title>
   {
     layers.map((l, i) =>
       l.map((c, j) => (
         <rect
           class={`r-${SUBLAYERS[c as keyof typeof SUBLAYERS].role}`}
-          x={i * W}
-          y={j * (H + (mini ? 1 : 3))}
+          x={x(i)}
+          y={j * (H + ROWGAP)}
           width={W - GAP}
           height={H}
           rx={mini ? 0.5 : 2}
@@ -39,6 +62,21 @@ const desc = layers.map((l, i) => `Layer ${i + 1}: ${l.map(name).join(' + ')}`).
           {!mini && <title>{`Layer ${i + 1}: ${l.map(name).join(' + ')}`}</title>}
         </rect>
       )),
+    )
+  }
+  {
+    !mini && (
+      <g class="ruler" aria-hidden="true">
+        {ticks.map((t) => {
+          const cx = x(t - 1) + (W - GAP) / 2;
+          return (
+            <>
+              <line x1={cx} x2={cx} y1={cellsH + 2} y2={cellsH + 5} />
+              <text x={cx} y={cellsH + 14} text-anchor={t === 1 && W < 10 ? 'start' : cx + 9 > width ? 'end' : 'middle'}>{t}</text>
+            </>
+          );
+        })}
+      </g>
     )
   }
 </svg>
@@ -57,6 +95,15 @@ const desc = layers.map((l, i) => `Layer ${i + 1}: ${l.map(name).join(' + ')}`).
   }
   .mini rect {
     stroke-width: 0;
+  }
+  .ruler line {
+    stroke: var(--ink-faint);
+    stroke-width: 1;
+  }
+  .ruler text {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    fill: var(--ink-soft);
   }
   .r-activation { fill: var(--role-activation); }
   .r-weight { fill: var(--role-weight-wash); stroke: var(--role-weight); }

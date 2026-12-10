@@ -18,6 +18,7 @@ import { DERIVED, formatDerived, parsePattern, isCausal } from '../../lib/models
 import { noteUrl } from '../../lib/url';
 import { paramBreakdown, sublayerWeights, fmtParams } from '../../lib/models/params.mjs';
 import TokenTrace from '../overview/TokenTrace.astro';
+import Sym from '../diagram/ScriptHtml.astro';
 import { samplesFor } from '../../lib/tokenizers/samples';
 
 interface Props {
@@ -222,6 +223,17 @@ const weightTable = (tab: string) => {
 const layerRows = (pb.parts as any[]).filter((p) => p.code);
 
 const config = JSON.stringify({ tabs: parts.map((p) => p.id) });
+
+// Where each zoomed view sits: the view whose diagram has a + block opening it. A detail view shows
+// this trail ("Whole model › One layer › MoE FFN") with each step a button back up.
+const parentOf = new Map<string, string>();
+for (const p of parts) for (const b of (p.props?.blocks ?? []) as any[]) if (b.open && b.open !== p.id && !parentOf.has(b.open)) parentOf.set(b.open, p.id);
+const tabName = new Map(parts.map((p) => [p.id, p.tab]));
+const trailOf = (id: string) => {
+  const out: string[] = [];
+  for (let c = parentOf.get(id); c && !out.includes(c) && c !== id; c = parentOf.get(c)) out.unshift(c);
+  return out;
+};
 ---
 
 <x-modeloverview class="overview ui" data-restorable>
@@ -283,6 +295,17 @@ const config = JSON.stringify({ tabs: parts.map((p) => p.id) });
       const wt = weightTable(p.id);
       return (
       <div class="panel" role="tabpanel" data-panel={p.id} hidden={i !== 0} data-test-reveal>
+        {trailOf(p.id).length > 0 && (
+          <nav class="crumbs" aria-label="Where this view sits in the model">
+            {trailOf(p.id).map((t) => (
+              <>
+                <button type="button" data-open={t}>{tabName.get(t)}</button>
+                <span class="sep" aria-hidden="true">›</span>
+              </>
+            ))}
+            <span class="here" aria-current="page">{p.tab}</span>
+          </nav>
+        )}
         {p.id === 'model' && <p class="hint">Blocks with a <span class="plus" aria-hidden="true">+</span> zoom in: {pipeline ? 'the backbone opens one block, and inside it each sublayer opens its projections and weights.' : 'the layer stack opens one layer, and inside it each mixer and FFN opens its projections and weights.'}</p>}
         {p.props && <ArchDiagram {...p.props} caption={CAPTIONS[p.id]} />}
         {p.id === 'token' && <TokenTrace model={m} tokenizer={tok} has={ctx.has} />}
@@ -294,7 +317,7 @@ const config = JSON.stringify({ tabs: parts.map((p) => p.id) });
               <tbody>
                 {wt.rows.map((r: any) => (
                   <tr>
-                    <td><span class="mname">{r.name}</span><span class="what">{r.what}</span></td>
+                    <td><span class="mname"><Sym text={r.name} /></span><span class="what"><Sym text={r.what} /></span></td>
                     <td class="mono" title={`${r.inSym} × ${r.outSym}`}>{n(r.in)} × {n(r.out)}</td>
                     {wt.copies && <td class="mono">{r.copiesText}</td>}
                     <td class="num mono">{fmtParams(r.params)}</td>
@@ -371,7 +394,7 @@ const config = JSON.stringify({ tabs: parts.map((p) => p.id) });
     {
       symbols.map((s: any) => (
         <div>
-          <dt>{s.sym}</dt>
+          <dt><Sym text={s.sym} /></dt>
           <dd class="val">{s.url ? <a href={s.url} title={s.title} rel="noopener">{s.text}</a> : <span title={s.title}>{s.text}</span>}</dd>
           <dd class="meaning">{s.meaning}</dd>
         </div>
@@ -597,6 +620,38 @@ const config = JSON.stringify({ tabs: parts.map((p) => p.id) });
     margin: 0.6rem 0 0;
     font-size: var(--step--1);
     color: var(--ink-soft);
+  }
+  .crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.35rem;
+    margin: 0.55rem 0 0;
+    font-size: var(--step--1);
+    color: var(--ink-soft);
+  }
+  .crumbs button {
+    font: inherit;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-soft);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-faint);
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .crumbs button:hover,
+  .crumbs button:focus-visible {
+    color: var(--ink);
+    text-decoration-color: var(--ink);
+  }
+  .crumbs .sep {
+    color: var(--ink-faint);
+  }
+  .crumbs .here {
+    font-weight: 600;
+    color: var(--ink);
   }
   .hint {
     margin: 0.5rem 0 0;

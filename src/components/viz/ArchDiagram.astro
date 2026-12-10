@@ -2,6 +2,9 @@
 import { getEntry } from 'astro:content';
 import { noteUrl } from '../../lib/url';
 import { layout } from '../../lib/diagram/geometry.mjs';
+import { plainText } from '../../lib/diagram/scripts.mjs';
+import T from '../diagram/ScriptText.astro';
+import Sym from '../diagram/ScriptHtml.astro';
 
 type Role = 'activation' | 'weight' | 'cache' | 'route' | 'op';
 
@@ -167,7 +170,7 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
 
 <x-frames class:list={['frames-wrap', { framed }]} data-restorable={framed ? '' : undefined} data-frames={framed ? JSON.stringify(plan) : undefined}>
 <figure class:list={['arch ui', { framed }]} style={`--w:${remWidth}`} data-draw={framed ? undefined : ''}>
-  <div class="scroll" data-keep-scroll>
+  <div class="scroll scroll-cue" data-keep-scroll>
     <svg viewBox={`0 0 ${width} ${height}`} width={width} style={`width:${remWidth};min-width:${minWidth}px`} role="img" aria-labelledby={`${markerId}-t`}>
       <title id={`${markerId}-t`}>{title}</title>
       <defs>
@@ -199,7 +202,7 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
             <g class:list={['group', g.tone === 'zone' && 'zone', framed && { beat: true, off: !first.on.includes(`group:${gi}`) }]} data-k={framed ? `group:${gi}` : undefined}>
               <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={g.tone === 'zone' ? 8 : 6} />
               <text x={lx} y={ly} text-anchor={anchor} dominant-baseline="middle">
-                {g.label}
+                <T text={g.label} />
               </text>
             </g>
           );
@@ -215,7 +218,7 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
               <path d={r.d} marker-start={mk.start} marker-end={mk.end} pathLength={dashed ? undefined : 1} />
               {e.label && (
                 <text x={r.lx} y={r.ly} dominant-baseline="middle">
-                  {e.label}
+                  <T text={e.label} mono />
                 </text>
               )}
             </g>
@@ -243,7 +246,7 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
               {hasSlots ? (
                 <>
                   <text x={r.cx} y={r.y + 17} class="label">
-                    {b.label}
+                    <T text={b.label} />
                   </text>
                   {b.slots!.map((s: Slot, si: number) => {
                     const sy = r.y + 30 + si * 40;
@@ -252,29 +255,29 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
                         <rect class="slot-box" x={r.x + 8} y={sy} width={r.w - 16} height="36" rx="4" />
                         {s.k && (
                           <text x={r.cx} y={sy + 11} class="slot-k">
-                            {s.k}
+                            <T text={s.k} />
                           </text>
                         )}
                         <text x={r.cx} y={s.k ? sy + 25 : sy + 18} class="slot-v">
-                          {s.v}
+                          <T text={s.v} mono />
                         </text>
                       </g>
                     );
                   })}
                   {b.sub && (
                     <text x={r.cx} y={r.y + r.h - 10} class="sub">
-                      {b.sub}
+                      <T text={b.sub} mono />
                     </text>
                   )}
                 </>
               ) : (
                 <>
-                  <text x={r.cx} y={b.sub ? r.cy - 7 : r.cy} class="label">
-                    {b.label}
+                  <text x={r.cx} y={b.sub ? r.cy - 8 : r.cy} class="label">
+                    <T text={b.label} />
                   </text>
                   {b.sub && (
-                    <text x={r.cx} y={r.cy + 10} class="sub">
-                      {b.sub}
+                    <text x={r.cx} y={r.cy + 11} class="sub">
+                      <T text={b.sub} mono />
                     </text>
                   )}
                 </>
@@ -283,7 +286,7 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
           );
           if (b.open)
             return block(
-              <g class="block-open" data-open={b.open} role="button" tabindex="0" aria-label={`Open the ${b.label} view`}>
+              <g class="block-open" data-open={b.open} role="button" tabindex="0" aria-label={`Open the ${plainText(b.label)} view`}>
                 {inner}
                 <g class="badge" aria-hidden="true">
                   <circle cx={r.x + r.w} cy={r.y} r="7" />
@@ -332,7 +335,7 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
     )
   }
   <figcaption>
-    <span class="caption">{caption ?? title}</span>
+    <span class="caption"><Sym text={caption ?? title} /></span>
     <span class="legend" aria-hidden="true">
       {
         (['activation', 'weight', 'cache', 'route'] as const)
@@ -489,15 +492,13 @@ const hasEdgeKind = (k: string) => edges.some((e) => e.kind === k);
   }
   .scroll {
     overflow-x: auto;
-    background: var(--paper-raised);
     border: 1px solid var(--rule-soft);
     border-radius: var(--radius-panel);
-    /* Faint engineering grid behind the blocks */
-    background-image:
-      linear-gradient(var(--rule-soft) 1px, transparent 1px),
-      linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px);
-    background-size: 23px 23px;
-    background-position: -1px -1px;
+    /* Faint engineering grid behind the blocks, under the scroll cue (global .scroll-cue); it
+       scrolls with the diagram. */
+    --cue-under:
+      linear-gradient(var(--rule-soft) 1px, transparent 1px) -1px -1px / 23px 23px local,
+      linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px) -1px -1px / 23px 23px local;
   }
   svg {
     display: block;

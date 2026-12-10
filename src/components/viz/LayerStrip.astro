@@ -9,6 +9,7 @@ import { parsePattern } from '../../lib/models/data.mjs';
 import { SUBLAYERS } from '../../lib/models/fields.mjs';
 import { noteUrl } from '../../lib/url';
 import PatternStrip from '../models/PatternStrip.astro';
+import { patternGroups } from '../../lib/models/pattern.mjs';
 
 interface Props {
   model?: string;
@@ -37,15 +38,37 @@ const legend = codes.map((c) => {
   const label = c === 'A' && attnSlugs.length === 1 ? (d.notes.get(attnSlugs[0])?.title ?? s.label) : s.label;
   return { c, role: s.role, label, link };
 });
+const label = (c: string) => SUBLAYERS[c as keyof typeof SUBLAYERS].label;
 const counts = (r: (typeof rows)[number]) =>
   codes
     .filter((c) => r.layers.some((l) => l.includes(c)))
-    .map((c) => `${r.layers.filter((l) => l.includes(c)).length} ${SUBLAYERS[c as keyof typeof SUBLAYERS].label.toLowerCase()}`)
+    .map((c) => `${label(c)} in ${r.layers.filter((l) => l.includes(c)).length}`)
     .join(', ');
+// The structure the strip's gaps show, in words: the repeating block, or what each run is.
+const structure = (r: (typeof rows)[number]) => {
+  const g = patternGroups(r.layers);
+  if (!g) return null;
+  const shared = codes.filter((c) => r.layers.every((l) => l.includes(c)));
+  const what = (l: string[]) => l.filter((c) => !shared.includes(c)).map(label).join(' + ');
+  const runsOf = (from: number, to: number) => {
+    const out: { n: number; what: string }[] = [];
+    for (let i = from; i <= to; i++) {
+      const w = what(r.layers[i]);
+      if (out.length && out[out.length - 1].what === w) out[out.length - 1].n++;
+      else out.push({ n: 1, what: w });
+    }
+    return out;
+  };
+  if (g.kind === 'period') {
+    const block = runsOf(0, g.p - 1).map((x) => `${x.n} ${x.what}`).join(', then ');
+    return `A block of ${g.p} layers repeated ${g.times} times: ${block}.`;
+  }
+  return g.groups.map(([a, b]) => `${a === b ? `layer ${a + 1}` : `layers ${a + 1}–${b + 1}`} ${what(r.layers[a])}`).join(', ').replace(/^l/, 'L') + '.';
+};
 ---
 
 <figure class="lstrip ui">
-  <div class="scroll" data-keep-scroll>
+  <div class="panel">
     {
       rows.map((r) => (
         <div class="row">
@@ -54,18 +77,21 @@ const counts = (r: (typeof rows)[number]) =>
               {r.m.title}
             </a>
           )}
-          <a class="strip-link" href={d.sources.get(r.p.source)?.url} rel="noopener" title={`${d.sources.get(r.p.source)?.short}, ${r.p.where}`}>
-            <PatternStrip pattern={r.p.v} attentionLabel={r.attnLabel} />
-          </a>
+          <div class="scroll scroll-cue" data-keep-scroll>
+            <a class="strip-link" href={d.sources.get(r.p.source)?.url} rel="noopener" title={`${d.sources.get(r.p.source)?.short}, ${r.p.where}`}>
+              <PatternStrip pattern={r.p.v} attentionLabel={r.attnLabel} />
+            </a>
+          </div>
           <span class="counts">
-            {r.layers.length} layers: {counts(r)}
+            {structure(r) && <span class="structure">{structure(r)}</span>}
+            <span>{r.layers.length} layers. {counts(r)}.</span>
           </span>
         </div>
       ))
     }
   </div>
   <figcaption>
-    <span class="caption">{caption ?? `Layer pattern of ${rows.map((r) => r.m.title).join(' and ')}, first layer on the left. Hover a cell for its layer.`}</span>
+    <span class="caption">{caption ?? `Layer pattern of ${rows.map((r) => r.m.title).join(' and ')}, first layer on the left; gaps mark the repeats or runs, numbers count layers. Hover a cell for its layer.`}</span>
     <span class="legend">
       {
         legend.map((l) => (
@@ -91,6 +117,8 @@ const counts = (r: (typeof rows)[number]) =>
   }
   .scroll {
     overflow-x: auto;
+  }
+  .panel {
     padding: 1rem;
     background: var(--paper-raised);
     border: 1px solid var(--rule-soft);
@@ -110,12 +138,17 @@ const counts = (r: (typeof rows)[number]) =>
     color: var(--ink);
   }
   .strip-link {
+    display: block;
     width: max-content;
   }
   .counts {
-    font-size: 0.75rem;
+    display: grid;
+    gap: 0.1rem;
+    font-size: var(--step--1);
     color: var(--ink-soft);
-    font-family: var(--font-mono);
+  }
+  .structure {
+    color: var(--ink);
   }
   figcaption {
     display: flex;

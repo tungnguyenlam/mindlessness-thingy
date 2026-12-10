@@ -39,10 +39,18 @@ const provenance = (c: Cell) =>
   ]
     .filter(Boolean)
     .join('\n');
+// Which way a differing number moved from the baseline: a glyph, so the mark doesn't rely on colour.
+const direction = (c: Cell | null, base: Cell | null) => {
+  if (!c || !base || c.raw === base.raw) return null;
+  const a = Number(c.raw);
+  const b = Number(base.raw);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || c.raw.trim() === '' || base.raw.trim() === '') return null;
+  return a > b ? { glyph: '▲', title: 'higher than the baseline' } : { glyph: '▼', title: 'lower than the baseline' };
+};
 ---
 
 <figure class="mtable ui">
-  <div class="scroll" data-keep-scroll>
+  <div class="scroll scroll-cue" data-keep-scroll>
     <table>
       {title && <caption>{title}</caption>}
       <thead>
@@ -50,7 +58,7 @@ const provenance = (c: Cell) =>
           <th scope="col"></th>
           {
             models.map((m, i) => (
-              <th scope="col" data-model={m.id}>
+              <th scope="col" data-model={m.id} class:list={{ basecol: i === 0 && models.length > 1 }}>
                 <a href={noteUrl(m.note)} data-slug={m.note}>{m.title}</a>
                 {i === 0 && models.length > 1 && <span class="base">baseline</span>}
               </th>
@@ -71,7 +79,7 @@ const provenance = (c: Cell) =>
                   <td
                     data-model={models[i].id}
                     data-raw={c?.raw ?? ''}
-                    class:list={['value', { derived: c?.derived, differs: i > 0 && c && cells[0] && c.raw !== cells[0].raw, missing: !c }]}
+                    class:list={['value', { basecol: i === 0 && models.length > 1, derived: c?.derived, differs: i > 0 && c && cells[0] && c.raw !== cells[0].raw, missing: !c }]}
                     title={c ? provenance(c) : undefined}
                   >
                     {c ? (
@@ -85,6 +93,10 @@ const provenance = (c: Cell) =>
                     ) : (
                       <span class="na">not reported</span>
                     )}
+                    {i > 0 && (() => {
+                      const dir = direction(c, cells[0]);
+                      return dir && <span class="dir" title={dir.title} aria-label={dir.title}>{dir.glyph}</span>;
+                    })()}
                   </td>
                 ))}
               </tr>
@@ -94,7 +106,7 @@ const provenance = (c: Cell) =>
       }
     </table>
   </div>
-  <p class="legend">Marked cells differ from the baseline column. Hover a value for its source (click to open it); italic values are derived from sourced ones.</p>
+  <p class="legend">Shaded cells differ from the baseline column; ▲ and ▼ say whether a number is higher or lower. Hover a value for its source (click to open it); italic values are derived from sourced ones.</p>
 </figure>
 
 <style>
@@ -103,6 +115,7 @@ const provenance = (c: Cell) =>
   }
   .scroll {
     overflow-x: auto;
+    --cue-bg: var(--paper);
   }
   table {
     border-collapse: collapse;
@@ -141,7 +154,9 @@ const provenance = (c: Cell) =>
     font-weight: 500;
     position: sticky;
     left: 0;
+    z-index: 1;
     background: var(--paper);
+    box-shadow: 1px 0 0 var(--rule-soft);
   }
   tr.group th {
     padding-top: 0.9rem;
@@ -155,12 +170,26 @@ const provenance = (c: Cell) =>
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
-  /* Neutral ink mark: role colours keep their diagram meanings. */
+  /* Neutral ink mark: role colours keep their diagram meanings, raspberry is the reader's place. */
+  td.value {
+    padding-left: 0.5rem;
+  }
   .differs {
     font-weight: 600;
     color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
     box-shadow: inset 2px 0 0 var(--ink);
-    padding-left: 0.5rem;
+  }
+  .mtable :global(.dir) {
+    margin-left: 0.35rem;
+    font-size: 0.62rem;
+    font-weight: 400;
+    color: var(--ink-soft);
+    vertical-align: 0.1em;
+  }
+  /* The baseline column reads as the reference: a faint rule on each side. */
+  .basecol {
+    box-shadow: inset 1px 0 0 var(--rule), inset -1px 0 0 var(--rule);
   }
   .same .value {
     color: var(--ink-soft);

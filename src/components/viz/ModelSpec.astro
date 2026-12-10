@@ -35,7 +35,7 @@ const heading = title ?? (diff ? `What changed from ${parent!.title}` : `${m.tit
 ---
 
 <figure class="mspec ui">
-  <table>
+  <table class="mspec-t">
     <caption>{heading}</caption>
     <thead>
       <tr>
@@ -100,8 +100,13 @@ const heading = title ?? (diff ? `What changed from ${parent!.title}` : `${m.tit
     margin: 2rem 0;
     overflow-x: auto;
   }
-  table {
+  /* Notes style bare tables as scrolling blocks (src/pages/notes/[slug].astro); this one is a real
+     table that fits its column, so long values and config keys wrap instead of being cut off. */
+  .mspec.ui table.mspec-t {
+    display: table;
     width: 100%;
+    margin: 0;
+    overflow: visible;
     border-collapse: collapse;
     font-size: var(--step--1);
   }
@@ -125,7 +130,8 @@ const heading = title ?? (diff ? `What changed from ${parent!.title}` : `${m.tit
   }
   tbody th {
     font-weight: 500;
-    width: 38%;
+    width: 30%;
+    min-width: 8rem;
   }
   .src a {
     white-space: nowrap;
@@ -141,7 +147,7 @@ const heading = title ?? (diff ? `What changed from ${parent!.title}` : `${m.tit
   .value {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    min-width: 6rem;
   }
   .old {
     color: var(--ink-faint);
@@ -154,9 +160,13 @@ const heading = title ?? (diff ? `What changed from ${parent!.title}` : `${m.tit
   .src {
     color: var(--ink-soft);
   }
+  /* Where in the source, on its own line under the source name: config keys are long. */
   .where {
-    margin-left: 0.4rem;
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
     color: var(--ink-faint);
+    overflow-wrap: anywhere;
   }
   .tag,
   .via {
@@ -179,5 +189,53 @@ const heading = title ?? (diff ? `What changed from ${parent!.title}` : `${m.tit
     margin-top: 0.5rem;
     font-size: var(--step--1);
     color: var(--ink-faint);
+  }
+  /* Phones: three columns don't fit, so each row becomes field | value, with its source under the
+     value (and, in a diff, the parent's value beside the new one). */
+  @media (max-width: 34rem) {
+    .mspec.ui table.mspec-t thead {
+      display: none;
+    }
+    .mspec-t tbody tr:not(.group) {
+      display: grid;
+      grid-template-columns: minmax(7rem, 40%) 1fr;
+      grid-template-rows: auto auto;
+      align-content: start;
+      column-gap: 0.8rem;
+      border-bottom: 1px solid var(--rule-soft);
+    }
+    .mspec-t tbody tr:not(.group):has(.old) {
+      grid-template-columns: minmax(6rem, 34%) 1fr 1fr;
+    }
+    .mspec-t tbody tr:not(.group) > * {
+      border-bottom: 0;
+      padding-right: 0;
+    }
+    .mspec-t tbody tr.group {
+      display: block;
+    }
+    .mspec-t tbody tr.group th {
+      display: block;
+    }
+    tbody th {
+      width: auto;
+      min-width: 0;
+      grid-row: span 2;
+    }
+    /* With no header row, the parent's value points at the new one. */
+    td.old::after {
+      content: ' →';
+    }
+    .mspec.ui table.mspec-t td.src {
+      grid-column: 2 / -1;
+      padding-top: 0;
+      line-height: 1.35;
+    }
+    .mspec.ui table.mspec-t td.value {
+      padding-bottom: 0.15rem;
+    }
+    .src a {
+      white-space: normal;
+    }
   }
 </style>
