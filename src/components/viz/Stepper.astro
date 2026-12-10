@@ -41,6 +41,8 @@ const { title } = Astro.props;
         this.i = Math.max(0, Math.min(steps.length - 1, i));
         steps.forEach((s, k) => (s.hidden = k !== this.i));
         count.textContent = `Step ${this.i + 1} of ${steps.length}`;
+        // A progress line under the header: how far through the steps the reader is.
+        this.style.setProperty('--progress', String((this.i + 1) / steps.length));
         back.disabled = this.i === 0;
         next.disabled = this.i === steps.length - 1;
       };
@@ -68,6 +70,7 @@ const { title } = Astro.props;
     background: var(--paper-raised);
   }
   .head {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -75,6 +78,17 @@ const { title } = Astro.props;
     gap: 0.5rem 1rem;
     padding: 0.7rem 1rem;
     border-bottom: 1px solid var(--rule-soft);
+  }
+  /* Drawn over the header's bottom border, so it takes no room and nothing moves when it appears. */
+  .head::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    width: calc(var(--progress, 0) * 100%);
+    height: 3px;
+    background: var(--ink-soft);
+    transition: width calc(6 * var(--f)) var(--ease-land);
   }
   .title {
     margin: 0;

@@ -1,96 +1,66 @@
-// Three KV-cache strategies across loop passes:
-// 1. Per-loop (Inkling 2 Mini): stores a separate KV cache row for every pass (K × memory).
-// 2. Last-loop overwrite (Dory 1.0-4B): overwrites the single KV row on each pass (1 × memory).
-// 3. Global share + sliding window (GLM-5.4): reuses pass 1's sparse KV and adds only a local window.
-import { text, rect, path, group, clamp } from './kit.mjs';
+// Three KV-cache strategies for a looped block, as caches filling while tokens decode. Each cell is one
+// token's keys and values from one pass. Per-visit (Inkling 2 Mini, 3 passes) keeps a row per pass;
+// last-loop overwrite (Dory 1.0-4B, 2 passes by default) keeps one row, rewritten by each pass; share +
+// window (GLM-5.4, 2 passes) keeps pass 1 for every token and pass 2 only for the last W tokens, a
+// window that slides. Counters show entries kept. T = 12 and W = 3 are toy sizes.
+import { text, rect, group, clamp, meter } from './kit.mjs';
 
-function kvRow(x, y, w, h, fillRatio, cls, label) {
-  let s = rect(x, y, w, h, 'faint', { rx: 2 });
-  if (fillRatio > 0.02) {
-    s += rect(x, y, w * clamp(fillRatio, 0, 1), h, `${cls} solid`, { rx: 2, 'fill-opacity': 0.85 });
-  }
-  if (label) {
-    s += text(x - 4, y + h - 4, label, 'ts te tm');
-  }
-  return s;
-}
+const T = 12;
+const W = 3;
+const CELL = 10;
+const PANELS = [
+  { x: 8, title: 'a cache per pass', model: 'Inkling 2 Mini · 3 passes', rows: 3, kind: 'per' },
+  { x: 164, title: 'last pass overwrites', model: 'Dory 1.0-4B · 2 passes', rows: 1, kind: 'last' },
+  { x: 320, title: 'share pass 1, add a window', model: 'GLM-5.4 · 2 passes', rows: 2, kind: 'win' },
+];
+const kept = (kind, t, loop) => (loop < 0.5 ? t : kind === 'per' ? 3 * t : kind === 'last' ? t : t + Math.min(t, W));
+const formula = { per: '3 × T', last: 'T', win: 'T + W' };
 
 export default {
-  viewBox: [468, 248],
+  viewBox: [468, 204],
   beats: [
-    {
-      say: 'Pass 1: all three models write the first pass’s keys and values into the KV cache.',
-      state: { p1: 1, p2: 0, p3: 0, ow: 0 },
-      from: { p1: 0, p2: 0, p3: 0, ow: 0 },
-      tween: 900,
-      ms: 3400,
-    },
-    {
-      say: 'Pass 2: Inkling keeps a second full cache; Dory overwrites row 1; GLM-5.4 adds only a window.',
-      state: { p1: 1, p2: 1, p3: 0, ow: 1 },
-      tween: 1100,
-      ms: 3800,
-    },
-    {
-      say: 'Pass 3: Per-loop grows to K×; Last-loop stays 1×; Hybrid stays 1× plus a small window.',
-      state: { p1: 1, p2: 1, p3: 1, ow: 2 },
-      tween: 1100,
-      ms: 4200,
-    },
+    { say: 'A plain model decodes 12 tokens: one key and value per token, one row of cache.', state: { t: T, loop: 0, cmp: 0 }, from: { t: 0 }, tween: 3000, linear: true, ms: 4600 },
+    { say: 'Loop the block and each token passes through it again. Watch what each design keeps as tokens arrive.', state: { t: T, loop: 1, cmp: 0 }, from: { t: 0 }, tween: 4200, linear: true, ms: 6000 },
+    { say: 'Per-visit caching grows with the passes. Overwriting keeps one row. The window adds a few entries, however long the text.', state: { t: T, loop: 1, cmp: 1 }, tween: 1000, ms: 5400 },
   ],
-  draw({ p1, p2, p3, ow }) {
-    let out = '';
-
-    const cols = [
-      { x: 10, w: 142, title: 'Per-loop KV', sub: 'Inkling 2 Mini' },
-      { x: 163, w: 142, title: 'Last-loop KV', sub: 'Dory 1.0-4B' },
-      { x: 316, w: 142, title: 'Share + window', sub: 'GLM-5.4' },
-    ];
-
-    cols.forEach((c) => {
-      out += rect(c.x, 10, c.w, 228, 'faint', { rx: 6 });
-      out += text(c.x + c.w / 2, 29, c.title, 't tc tb');
-      out += text(c.x + c.w / 2, 43, c.sub, 'ts tc');
+  draw({ t, loop, cmp }) {
+    let o = '';
+    const tn = clamp(t, 0, T);
+    const done = Math.floor(tn + 1e-6); // tokens fully decoded
+    PANELS.forEach((P) => {
+      const gx = P.x + 26;
+      o += text(P.x + 4, 14, P.title, 'ts tb') + text(P.x + 4, 27, P.model, 'ts faint');
+      const rows = loop > 0.5 ? P.rows : 1;
+      for (let r = 0; r < 3; r++) {
+        const y = 40 + r * 15;
+        const live = r < rows;
+        if (!live) continue;
+        const label = P.kind === 'last' ? (loop > 0.5 ? 'last' : 'p1') : `p${r + 1}`;
+        o += text(gx - 4, y + 9, label, 'ts te tm');
+        for (let j = 0; j < T; j++) {
+          const x = gx + j * CELL;
+          let on = j < done;
+          // The window keeps pass 2 only for the last W tokens decoded so far.
+          if (P.kind === 'win' && r === 1) on = on && j >= done - W;
+          const shade = P.kind === 'last' && loop > 0.5 ? 0.95 : [0.55, 0.75, 0.95][r];
+          o += rect(x + 0.5, y, CELL - 1, 12, on ? 'cache solid' : 'faint', { rx: 1.5, 'fill-opacity': on ? shade : undefined, opacity: on ? 1 : 0.5 });
+        }
+        if (P.kind === 'win' && r === 1 && done > 0) {
+          const x0 = gx + Math.max(0, done - W) * CELL;
+          o += rect(x0 - 1, y - 2, Math.min(done, W) * CELL + 2, 16, 'faint', { style: 'fill:none;stroke:var(--ink);stroke-width:1.3', rx: 3 });
+          o += text(x0 + (Math.min(done, W) * CELL) / 2, y + 26, 'W', 'ts tc tb');
+        }
+      }
+      if (P.kind === 'last' && loop > 0.5) o += text(gx, 72, 'each pass rewrites', 'ts') + text(gx, 85, 'the same row', 'ts');
+      // Counter of entries kept.
+      const n = kept(P.kind, done, loop);
+      o += text(P.x + 4, 110, 'entries kept', 'ts');
+      o += text(P.x + 4, 131, String(n), 'tl tb tm num') + text(P.x + 34, 131, loop > 0.5 ? `= ${formula[P.kind]}` : '= T', 'ts tm');
+      o += meter(P.x + 4, 140, 130, n / (3 * T), 'cache solid', { h: 8 });
+      // Comparison at T = 12.
+      o += group(text(P.x + 4, 170, P.kind === 'per' ? '3× a plain model' : P.kind === 'last' ? 'same as a plain model' : `plain + ${W} entries`, 'ts tb'), { opacity: cmp });
     });
-
-    // ---- Col 1: Per-loop (Inkling 2 Mini) ----
-    const x1 = cols[0].x + 28;
-    const rw = 102;
-    out += kvRow(x1, 70, rw, 18, p1, 'cache', 'p1');
-    out += kvRow(x1, 98, rw, 18, p2, 'cache', 'p2');
-    out += kvRow(x1, 126, rw, 18, p3, 'cache', 'p3');
-    const c1Scale = 1 + (p2 > 0.5 ? 1 : 0) + (p3 > 0.5 ? 1 : 0);
-    out += text(cols[0].x + cols[0].w / 2, 182, 'every pass keeps', 'ts tc');
-    out += text(cols[0].x + cols[0].w / 2, 196, 'its own KV cache', 'ts tc');
-    out += text(cols[0].x + cols[0].w / 2, 222, `KV memory: ${c1Scale}×`, 'ts tc tm tb');
-
-    // ---- Col 2: Last-loop overwrite (Dory 1.0-4B) ----
-    const x2 = cols[1].x + 28;
-    // Sweep fill ratio from 0 -> 1 during each overwrite tween (0->1, 1->2)
-    const owFrac = ow <= 0.01 ? p1 : ow % 1 === 0 ? 1 : ow % 1;
-    out += kvRow(x2, 70, rw, 18, owFrac, 'cache', `p${1 + Math.round(ow)}`);
-    out += rect(x2, 98, rw, 18, 'faint', { rx: 2, opacity: 0.35, 'stroke-dasharray': '3,3' });
-    out += rect(x2, 126, rw, 18, 'faint', { rx: 2, opacity: 0.35, 'stroke-dasharray': '3,3' });
-    out += text(x2 + rw / 2, 111, 'overwritten in place', 'ts tc');
-    out += text(cols[1].x + cols[1].w / 2, 182, 'each loop overwrites', 'ts tc');
-    out += text(cols[1].x + cols[1].w / 2, 196, 'the previous KV', 'ts tc');
-    out += text(cols[1].x + cols[1].w / 2, 222, 'KV memory: 1×', 'ts tc tm tb');
-
-    // ---- Col 3: Share + sliding window (GLM-5.4) ----
-    const x3 = cols[2].x + 28;
-    out += kvRow(x3, 70, rw, 18, p1, 'cache', 'p1');
-    // Pass 2: reuse arrow cleanly separated from the right-aligned window bar
-    out += group(
-      path(`M${x3 + 16},88 L${x3 + 16},118 L${x3 + rw - 36},118`, 'flow arrow', { 'stroke-dasharray': '3,2' }) +
-        text(x3 + 22, 108, 'reuse', 'ts'),
-      { opacity: p2 }
-    );
-    out += group(kvRow(x3 + rw - 30, 109, 30, 18, p2, 'cache', ''), { opacity: p2 });
-    out += group(text(x3 + rw - 15, 139, 'window', 'ts tc tm'), { opacity: p2 });
-    out += text(cols[2].x + cols[2].w / 2, 182, 'reuses pass-1 KV +', 'ts tc');
-    out += text(cols[2].x + cols[2].w / 2, 196, 'adds local window W', 'ts tc');
-    out += text(cols[2].x + cols[2].w / 2, 222, p2 > 0.5 ? 'KV memory: 1× + W' : 'KV memory: 1×', 'ts tc tm tb');
-
-    return out;
+    o += text(8, 198, `T = ${done} tokens so far · window W = ${W} (toy sizes)`, 'ts faint');
+    return o;
   },
 };

@@ -1145,14 +1145,16 @@ const config = JSON.stringify({ view, preset, presets: PRESETS, anatomy: ANATOMY
   }
   .al-controls {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: 0.55rem 1.2rem;
+    /* Each control needs room for its name, a usable slider and its value: below ~21rem the slider
+       collapsed to its thumb. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+    gap: 0.55rem 1.6rem;
     padding-top: 0.65rem;
     border-top: 1px solid var(--rule-soft);
   }
   .al-controls label {
     display: grid;
-    grid-template-columns: 8.2rem 1fr 6.2rem;
+    grid-template-columns: minmax(0, 7.6rem) minmax(6rem, 1fr) minmax(4.5rem, auto);
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
