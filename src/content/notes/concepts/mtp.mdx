@@ -9,7 +9,7 @@ contrasts_with: []
 related: [deepseek-v3]
 sources: [mtp-paper, deepseek-v3-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
 Next-token prediction gives each position one learning signal: predict the token that follows. Multi-token prediction (MTP) asks every position for the next $n$ tokens at once, through several heads on a shared trunk — a denser signal during training, and extra heads that can later draft for faster inference <Cite id="mtp-paper" where="Abstract" />.
@@ -52,6 +52,12 @@ The heads run in parallel on the same hidden state, each aiming one step further
 
 ## The objective
 
+<Scene
+  name="mtp-targets"
+  title="Every loss term, as a grid of position and target"
+  caption="Row t is the position that predicts and column x_j the token it is graded on; head i fills the diagonal j = t + i. Compare the column under x5 (three terms) with the block of terms that cross x5 (six)."
+/>
+
 In plain words: from position $t$, ask not only what comes next, but what comes after that, up to $n$ steps ahead, and grade every answer. The loss is the sum of the per-position cross-entropies <Cite id="mtp-paper" where="§2, eq. 2" />:
 
 $$
@@ -62,18 +68,20 @@ To keep it tractable, the model splits into a shared trunk and $n$ independent h
 
 ## Why it helps
 
-Each position now carries $n$ loss terms instead of one, and the extra terms fall on whatever comes later. The paper reads this as reweighting the loss toward consequential tokens: a hard choice also constrains its own consequences, so it appears in several targets and earns a weight of $\frac{n(n+1)}{2}$, against $n$ for an easy token <Cite id="mtp-paper" where="§5.1" />.
+Each position now carries $n$ loss terms instead of one, and the extra terms fall on whatever comes later. The grid above shows the count. The paper reads this as reweighting the loss toward consequential tokens: a hard choice also constrains its own consequences, so it appears in several targets and earns a weight of $\frac{n(n+1)}{2}$, against $n$ for an easy token <Cite id="mtp-paper" where="§5.1" />.
 
 The heads that learn to predict further are also heads you can run as a drafter. The paper decodes greedily with blockwise parallel decoding — no separate draft model needed — and reports the drafts are accurate enough to be worth verifying <Cite id="mtp-paper" where="§2, Inference" />.
 
 <Spec
   title="What the paper measured"
   rows={[
-    { label: 'Code benchmarks, 13B models', value: '12% more HumanEval and 17% more MBPP solved than next-token training', source: 'mtp-paper', where: 'Abstract' },
+    { label: 'HumanEval, 13B models', value: '+12% solved vs next-token', source: 'mtp-paper', where: 'Abstract' },
+    { label: 'MBPP, 13B models', value: '+17% solved vs next-token', source: 'mtp-paper', where: 'Abstract' },
     { label: 'Best number of targets on code', value: 4, source: 'mtp-paper', where: '§3.4, Table 1' },
     { label: 'Draft acceptance on code', value: '2.5 of 3 suggested tokens accepted', source: 'mtp-paper', where: '§3.2' },
     { label: 'Decoding speedup on code', value: '3.0×', source: 'mtp-paper', where: '§3.2' },
-    { label: 'Training cost', value: 'no extra training time; peak memory O(V + d) instead of O(nV + d)', source: 'mtp-paper', where: 'Abstract, §2' },
+    { label: 'Extra training time', value: 'none', source: 'mtp-paper', where: 'Abstract' },
+    { label: 'Peak logit memory', value: 'O(V + d), not O(nV + d)', source: 'mtp-paper', where: '§2' },
   ]}
 />
 

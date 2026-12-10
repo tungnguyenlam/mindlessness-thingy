@@ -9,7 +9,7 @@ contrasts_with: []
 related: [flow-matching]
 sources: [dit-paper]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
 A diffusion or flow model needs a network that maps a noisy sample and its noise level back to the clean signal. In vision that job went to a convolutional U-Net by default <Cite id="dit-paper" where="§1" />. DiT swaps it for a plain [[transformer-block]] over image patches: the latent becomes a sequence, the noise level and class label enter every block through [[adaln]], and a linear head turns the tokens back into a prediction.
@@ -71,6 +71,31 @@ An image U-Net is convolutional, mostly ResNet blocks, with spatial self-attenti
 />
 
 ## What it costs
+
+<Calc
+  title="Patch size sets the sequence length"
+  inputs={[
+    { id: 'I', label: 'Latent side I', min: 8, max: 128, step: 8, value: 32 },
+    { id: 'p', label: 'Patch size p', min: 1, max: 16, value: 2 },
+  ]}
+  outputs={[
+    { label: 'Tokens T = (I / p)²', expr: '(I / p) ** 2', format: 'number', role: 'activation' },
+    { label: 'Tokens at twice the patch size', expr: '(I / (2 * p)) ** 2', format: 'number', role: 'activation' },
+    { label: 'Attention scores per head, T²', expr: '(I / p) ** 4', format: 'number', role: 'op' },
+  ]}
+  note="I = 32 is the paper's latent for a 256 × 256 image: its VAE downsamples by 8 into a 32 × 32 × 4 latent (§3.2, §4). Keep p a divisor of I. Linear layers grow with T and attention scores with T², so halving p multiplies the first by 4 and the second by 16."
+/>
+
+<Spec
+  title="DiT-XL at 256 × 256: patch size against compute and quality"
+  columns={['Model', 'Gflops', 'FID-50K']}
+  rows={[
+    { label: 'DiT-XL/8 (p = 8)', values: ['7.39', '106.41'], source: 'dit-paper', where: 'Table 4' },
+    { label: 'DiT-XL/4 (p = 4)', values: ['29.05', '43.01'], source: 'dit-paper', where: 'Table 4' },
+    { label: 'DiT-XL/2 (p = 2)', values: ['118.64', '19.47'], source: 'dit-paper', where: 'Table 4' },
+  ]}
+  note="Same model, 400K training steps, no guidance. Parameter and flop counts leave out the VAE. Lower FID is better."
+/>
 
 Patch size is the compute dial. Halving $p$ quadruples $T$ and at least quadruples the transformer's Gflops, while parameter counts barely move <Cite id="dit-paper" where="§3.2, Fig. 4" />. Conditioning is the other dial: in-context tokens add almost nothing, adaLN adds almost nothing, and cross-attention adds about 15% <Cite id="dit-paper" where="§3.2" /> — yet adaLN-Zero wins on quality anyway <Cite id="dit-paper" where="§5, Fig. 5" />.
 

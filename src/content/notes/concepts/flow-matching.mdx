@@ -9,7 +9,7 @@ contrasts_with: []
 related: [dit]
 sources: [flow-matching-paper]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
 Diffusion models learn by reversing a gradual noising process, and sampling means simulating that process step by step. Flow matching replaces the stochastic story with a fixed path: draw a noise point $x_0$ and a data point $x_1$, join them with a straight line, and train a network — typically a [[dit]] — to predict the velocity along it. Generation then becomes one ODE integration.
@@ -60,6 +60,12 @@ $$
 The loss is the flow-matching objective <Cite id="flow-matching-paper" where="§3, Eq. 5; §4.1, Eq. 23" />.
 
 ## A target that is always available
+
+<Scene
+  name="flow-average"
+  title="Many pairs through one point: the network learns their average"
+  caption="Toy 2D data with two modes. Watch the thin arrows at x_t: each is one pair's exact target, and the bold arrow the network learns is their average, which points between the two modes."
+/>
 
 The velocity that carries the whole noise distribution onto the whole data distribution is exactly what has to be learned, so it cannot be the training target. Flow matching trains on pairs instead: for a drawn pair the velocity is available in closed form, and the paper proves that regressing these conditional velocities gives the same gradients as regressing the marginal one <Cite id="flow-matching-paper" where="§3.2, Thm. 2" />. Training never simulates a forward process; it samples $t$, noise and data, and regresses <Cite id="flow-matching-paper" where="Abstract" />.
 

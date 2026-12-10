@@ -7,9 +7,9 @@ prerequisites: [mha, kv-cache]
 builds_on: [mqa]
 contrasts_with: [mla]
 related: []
-sources: [gqa-paper]
+sources: [gqa-paper, qwen2-5-72b-config]
 status: draft
-updated: 2026-11-12
+updated: 2026-12-10
 ---
 
 [[mqa]] cuts the [[kv-cache]] as far as it can go by giving all query heads a single shared key and value. That works, but quality can drop and training can become less stable. Grouped-query attention (GQA) picks a point in between: split the $n_h$ query heads into $n_g$ groups, and give each group its own key and value head <Cite id="gqa-paper" where="§2.2" />.
@@ -47,6 +47,30 @@ The cache per token per layer becomes $2 \cdot n_g \cdot d_h$, a factor of $n_h 
     { from: 'a2', to: 'o' },
   ]}
 />
+
+## How much it saves
+
+<Calc
+  title="KV cache for one sequence as the group count changes"
+  inputs={[
+    { id: 'ng', label: 'Key/value heads n_g', min: 1, max: 64, value: 8 },
+    { id: 'nh', label: 'Query heads n_h', min: 1, max: 128, value: 64 },
+    { id: 'dh', label: 'Head dimension d_h', min: 32, max: 256, step: 32, value: 128 },
+    { id: 'L', label: 'Layers L', min: 1, max: 128, value: 80 },
+    { id: 'ctx', label: 'Context length', min: 1024, max: 131072, step: 1024, value: 32768, unit: 'tokens' },
+    { id: 'b', label: 'Bytes per element', min: 1, max: 4, value: 2 },
+  ]}
+  outputs={[
+    { label: 'MHA: n_h key/value heads', expr: '2 * L * nh * dh * b * ctx', format: 'bytes', role: 'cache' },
+    { label: 'GQA: n_g key/value heads', expr: '2 * L * Math.min(ng, nh) * dh * b * ctx', format: 'bytes', role: 'cache' },
+    { label: 'MQA: one key/value head', expr: '2 * L * dh * b * ctx', format: 'bytes', role: 'cache' },
+    { label: 'Shrink factor n_h / n_g', expr: 'nh / Math.min(ng, nh)', format: 'ratio' },
+  ]}
+  bars
+  note="Defaults are Qwen2.5-72B's config.json: num_attention_heads 64, num_key_value_heads 8, num_hidden_layers 80, and head dimension hidden_size / num_attention_heads = 8192 / 64 = 128. Bytes per element 2 is BF16. Context length is your choice, not a model number."
+/>
+
+Slide $n_g$ and only the middle bar moves. Halving the number of groups halves the cache, while the work each query head does stays the same. Qwen2.5-72B keeps 8 key/value heads for 64 query heads <Cite id="qwen2-5-72b-config" where="num_attention_heads, num_key_value_heads" />, an 8× smaller cache than MHA at the same width.
 
 ## Converting an existing model
 
