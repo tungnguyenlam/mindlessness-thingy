@@ -14,7 +14,7 @@ const families = [...new Set(all.map((m) => m.family))].map((f) => ({ f, models:
   <div class="compare-page">
     <h1 class="ui">Compare models</h1>
     <p class="lede">
-      Pick models to put side by side. The first one picked is the baseline; marked cells differ from it. Every value
+      Pick models to put side by side. The first one picked is the baseline; shaded cells differ from it, and ▲ or ▼ says which way a number moved. Every value
       comes from a model's data file and cites its source; italic rows are derived from those values.
     </p>
     <x-compare data-restorable>
@@ -86,7 +86,19 @@ const families = [...new Set(all.map((m) => m.family))].map((f) => ({ f, models:
       for (const tr of table.querySelectorAll<HTMLTableRowElement>('tbody tr:not(.group)')) {
         const shown = ids.map((id) => tr.querySelector<HTMLElement>(`[data-model="${id}"]`)!).filter(Boolean);
         const raws = shown.map((c) => c.dataset.raw ?? '');
-        shown.forEach((c, i) => c.classList.toggle('differs', i > 0 && raws[i] !== '' && raws[0] !== '' && raws[i] !== raws[0]));
+        shown.forEach((c, i) => {
+          const differs = i > 0 && raws[i] !== '' && raws[0] !== '' && raws[i] !== raws[0];
+          c.classList.toggle('differs', differs);
+          c.classList.toggle('basecol', i === 0 && shown.length > 1);
+          // ▲/▼: which way a differing number moved from the baseline (same rule as ModelTable).
+          c.querySelector('.dir')?.remove();
+          const a = Number(raws[i]);
+          const b = Number(raws[0]);
+          if (differs && Number.isFinite(a) && Number.isFinite(b)) {
+            const t = a > b ? 'higher than the baseline' : 'lower than the baseline';
+            c.insertAdjacentHTML('beforeend', `<span class="dir" title="${t}" aria-label="${t}">${a > b ? '▲' : '▼'}</span>`);
+          }
+        });
         const allEmpty = raws.every((r) => r === '');
         const same = raws.every((r) => r === raws[0]);
         tr.hidden = allEmpty || (diff && same);
@@ -96,6 +108,8 @@ const families = [...new Set(all.map((m) => m.family))].map((f) => ({ f, models:
         g.hidden = [...g.parentElement!.querySelectorAll<HTMLTableRowElement>('tr:not(.group)')].every((r) => r.hidden);
       }
       table.querySelectorAll('.base').forEach((b) => b.remove());
+      table.querySelectorAll('thead .basecol').forEach((b) => b.classList.remove('basecol'));
+      if (ids.length > 1) table.querySelector(`thead [data-model="${ids[0]}"]`)?.classList.add('basecol');
       const first = table.querySelector<HTMLElement>(`thead [data-model="${ids[0]}"]`);
       if (first && ids.length > 1) first.insertAdjacentHTML('beforeend', '<span class="base">baseline</span>');
       this.querySelector<HTMLElement>('.empty')!.hidden = ids.length > 0;
