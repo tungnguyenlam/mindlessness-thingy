@@ -9,7 +9,7 @@ contrasts_with: []
 related: []
 sources: [deepseek-v3-report, deepseek-v3-config]
 status: draft
-updated: 2026-10-16
+updated: 2026-12-10
 ---
 
 DeepSeek-V3 is a scaled-up [[deepseek-v2]]. The attention design is the same [[mla]], and the feed-forward layers are still [[deepseek-moe]]. What changed is mostly about training a model this large cheaply and stably: how experts are kept evenly loaded, an extra training objective, and 8-bit arithmetic. This note covers those differences. For anything it reuses, follow the links.
@@ -20,7 +20,9 @@ Each of the 61 layers is a standard pre-norm [[transformer-block]]: attention, t
 
 <ModelOverview model="deepseek-v3" />
 
-<LayerStrip model="deepseek-v3" />
+<LayerStrip model="deepseek-v3" caption="One column per layer: three dense layers, then 58 MoE layers, each with MLA attention." />
+
+<ModelDiagram model="deepseek-v3" caption="One layer, drawn from the data: MLA caches one compressed latent per token, and the feed-forward is either dense (first three layers) or the routed and shared experts." />
 
 <ModelSpec model="deepseek-v3" />
 

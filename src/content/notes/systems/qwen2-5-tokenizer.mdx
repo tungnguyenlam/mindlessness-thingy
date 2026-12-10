@@ -9,12 +9,37 @@ contrasts_with: [qwen3-tokenizer, qwen3-5-tokenizer]
 related: [qwen2-5-72b]
 sources: [qwen2-5-report, qwen2-5-tokenizer, qwen2-5-72b-config]
 status: draft
-updated: 2026-10-21
+updated: 2026-12-10
 ---
 
 [[qwen2-5-72b]] and the rest of Qwen2.5 read text through one [[byte-level-bpe]] tokenizer: 151,643 learned tokens plus 22 added control tokens <Cite id="qwen2-5-report" where="§2" />. This note shows how it splits text; the model notes link here.
 
 ## How it splits text
+
+<ArchDiagram
+  title="Text becomes ids, stage by stage"
+  caption="Specials are cut out first and keep their own ids. The rest is folded to NFC, split with every digit on its own, then merged by BPE. No begin-of-sequence id is added."
+  blocks={[
+    { id: 'text', label: 'Raw text', sub: 'one string', role: 'activation' },
+    { id: 'added', label: 'Added-token match', sub: 'specials cut out whole', role: 'op' },
+    { id: 'norm', label: 'Normalizer', sub: 'NFC', role: 'op' },
+    { id: 'split', label: 'Pre-tokenizer regex', sub: 'one digit per piece', role: 'op' },
+    { id: 'bytes', label: 'Bytes to symbols', sub: 'byte-level alphabet', role: 'op', link: 'byte-level-bpe' },
+    { id: 'bpe', label: 'BPE merges', sub: 'learned merge table', role: 'weight', link: 'byte-level-bpe' },
+    { id: 'ids', label: 'Token ids', sub: 'T ids', role: 'activation' },
+    { id: 'emb', label: 'Embedding table', sub: 'V × d', role: 'weight' },
+  ]}
+  edges={[
+    { from: 'text', to: 'added' },
+    { from: 'added', to: 'norm', label: 'other text' },
+    { from: 'norm', to: 'split' },
+    { from: 'split', to: 'bytes', label: 'pieces' },
+    { from: 'bytes', to: 'bpe' },
+    { from: 'bpe', to: 'ids' },
+    { from: 'added', to: 'ids', label: 'own id' },
+    { from: 'ids', to: 'emb', label: 'row lookup' },
+  ]}
+/>
 
 <TokenizerFlow tokenizer="qwen2-5" />
 

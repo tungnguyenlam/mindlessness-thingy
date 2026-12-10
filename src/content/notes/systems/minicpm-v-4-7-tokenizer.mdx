@@ -9,12 +9,37 @@ contrasts_with: [deepseek-v3-tokenizer, lfm2-5-128k-tokenizer]
 related: [minicpm-v-4-7-35b-a3b]
 sources: [minicpm-v-4-7-35b-a3b-tokenizer, minicpm-v-4-7-35b-a3b-config, minicpm-v-4-7-1b-config]
 status: draft
-updated: 2026-10-18
+updated: 2026-12-10
 ---
 
 [[minicpm-v-4-7-35b-a3b]], its 1B sibling, and its DSpark speculative drafter share one [[byte-level-bpe]] tokenizer (`Qwen2Tokenizer` in `transformers`) with 248,044 base tokens and 100 added control tokens, filling all 248,144 rows of the embedding table <Cite id="minicpm-v-4-7-35b-a3b-tokenizer" where="tokenizer.json; tokenizer_config.json" />.
 
 ## How it splits text
+
+<ArchDiagram
+  title="Text becomes ids, stage by stage"
+  caption="Specials, including the image and audio tags, are cut out first and keep their own ids. The rest is folded to NFC, split with every digit on its own, then merged by BPE."
+  blocks={[
+    { id: 'text', label: 'Raw text', sub: 'one string', role: 'activation' },
+    { id: 'added', label: 'Added-token match', sub: 'specials cut out whole', role: 'op' },
+    { id: 'norm', label: 'Normalizer', sub: 'NFC', role: 'op' },
+    { id: 'split', label: 'Pre-tokenizer regex', sub: 'one digit per piece', role: 'op' },
+    { id: 'bytes', label: 'Bytes to symbols', sub: 'byte-level alphabet', role: 'op', link: 'byte-level-bpe' },
+    { id: 'bpe', label: 'BPE merges', sub: 'learned merge table', role: 'weight', link: 'byte-level-bpe' },
+    { id: 'ids', label: 'Token ids', sub: 'T ids', role: 'activation' },
+    { id: 'emb', label: 'Embedding table', sub: 'V × d', role: 'weight' },
+  ]}
+  edges={[
+    { from: 'text', to: 'added' },
+    { from: 'added', to: 'norm', label: 'other text' },
+    { from: 'norm', to: 'split' },
+    { from: 'split', to: 'bytes', label: 'pieces' },
+    { from: 'bytes', to: 'bpe' },
+    { from: 'bpe', to: 'ids' },
+    { from: 'added', to: 'ids', label: 'own id' },
+    { from: 'ids', to: 'emb', label: 'row lookup' },
+  ]}
+/>
 
 <TokenizerFlow tokenizer="minicpm-v-4-7" />
 

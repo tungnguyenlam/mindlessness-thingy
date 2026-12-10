@@ -9,12 +9,37 @@ contrasts_with: [qwen3-5-tokenizer]
 related: [qwen3-235b-a22b]
 sources: [qwen3-report, qwen3-tokenizer, qwen2-5-tokenizer, qwen3-235b-a22b-config]
 status: draft
-updated: 2026-10-21
+updated: 2026-12-10
 ---
 
 [[qwen3-235b-a22b]] reads text through the [[qwen2-5-tokenizer]] vocabulary with extra specials. The report gives the size as 151,669, which is the 151,643 learned tokens plus 26 added ones <Cite id="qwen3-report" where="§2" /> <Cite id="qwen3-tokenizer" where="tokenizer.json added_tokens" />. The merge table did not change. What is new is the think-span and tool-response markers the chat template uses.
 
 ## How it splits text
+
+<ArchDiagram
+  title="Text becomes ids, stage by stage"
+  caption="The same stages and merge table as Qwen2.5. Only the added-token stage changes: the think and tool-response markers are cut out whole there."
+  blocks={[
+    { id: 'text', label: 'Raw text', sub: 'one string', role: 'activation' },
+    { id: 'added', label: 'Added-token match', sub: 'specials cut out whole', role: 'op' },
+    { id: 'norm', label: 'Normalizer', sub: 'NFC', role: 'op' },
+    { id: 'split', label: 'Pre-tokenizer regex', sub: 'one digit per piece', role: 'op' },
+    { id: 'bytes', label: 'Bytes to symbols', sub: 'byte-level alphabet', role: 'op', link: 'byte-level-bpe' },
+    { id: 'bpe', label: 'BPE merges', sub: 'Qwen2.5 merge table', role: 'weight', link: 'byte-level-bpe' },
+    { id: 'ids', label: 'Token ids', sub: 'T ids', role: 'activation' },
+    { id: 'emb', label: 'Embedding table', sub: 'V × d', role: 'weight' },
+  ]}
+  edges={[
+    { from: 'text', to: 'added' },
+    { from: 'added', to: 'norm', label: 'other text' },
+    { from: 'norm', to: 'split' },
+    { from: 'split', to: 'bytes', label: 'pieces' },
+    { from: 'bytes', to: 'bpe' },
+    { from: 'bpe', to: 'ids' },
+    { from: 'added', to: 'ids', label: 'own id' },
+    { from: 'ids', to: 'emb', label: 'row lookup' },
+  ]}
+/>
 
 <TokenizerFlow tokenizer="qwen3" />
 

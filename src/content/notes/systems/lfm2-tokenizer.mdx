@@ -9,12 +9,37 @@ contrasts_with: [lfm2-5-128k-tokenizer]
 related: [lfm2-5-230m, lfm2-5-350m, lfm2-5-1-2b-instruct, lfm2-5-1-2b-thinking]
 sources: [lfm2-report, lfm2-5-1-2b-instruct-tokenizer, lfm2-5-230m-tokenizer, lfm2-5-350m-tokenizer, lfm2-5-1-2b-instruct-config]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
 [[lfm2-5-230m]], [[lfm2-5-350m]], [[lfm2-5-1-2b-instruct]] and [[lfm2-5-1-2b-thinking]] share one tokenizer, the one LFM2 introduced: [[byte-level-bpe]] with a 65,536-token vocabulary <Cite id="lfm2-report" where="§2.2" />. Their tokenizer.json files carry the same vocabulary and merges. The 2.6B models moved to the [[lfm2-5-128k-tokenizer]].
 
 ## How it splits text
+
+<ArchDiagram
+  title="Text becomes ids, stage by stage"
+  caption="Specials are cut out first and keep their own ids. There is no normalizer, so the regex pieces go straight to bytes and BPE; the tokenizer itself puts the begin-of-sequence id in front."
+  blocks={[
+    { id: 'text', label: 'Raw text', sub: 'one string', role: 'activation' },
+    { id: 'added', label: 'Added-token match', sub: 'specials cut out whole', role: 'op' },
+    { id: 'norm', label: 'Normalizer', sub: 'none', role: 'op' },
+    { id: 'split', label: 'Pre-tokenizer regex', sub: 'digits in runs of three', role: 'op' },
+    { id: 'bytes', label: 'Bytes to symbols', sub: 'byte-level alphabet', role: 'op', link: 'byte-level-bpe' },
+    { id: 'bpe', label: 'BPE merges', sub: 'learned merge table', role: 'weight', link: 'byte-level-bpe' },
+    { id: 'ids', label: 'Token ids', sub: 'T ids, BOS first', role: 'activation' },
+    { id: 'emb', label: 'Embedding table', sub: 'V × d', role: 'weight' },
+  ]}
+  edges={[
+    { from: 'text', to: 'added' },
+    { from: 'added', to: 'norm', label: 'other text' },
+    { from: 'norm', to: 'split' },
+    { from: 'split', to: 'bytes', label: 'pieces' },
+    { from: 'bytes', to: 'bpe' },
+    { from: 'bpe', to: 'ids' },
+    { from: 'added', to: 'ids', label: 'own id' },
+    { from: 'ids', to: 'emb', label: 'row lookup' },
+  ]}
+/>
 
 <TokenizerFlow tokenizer="lfm2" />
 
