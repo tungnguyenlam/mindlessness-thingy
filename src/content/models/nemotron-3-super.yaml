@@ -1,0 +1,27 @@
+title: Nemotron 3 Super (120B-A12B)
+note: nemotron-3-super
+family: nemotron
+extends: nemotron-3-nano
+params_total: { v: 120.6e9, source: nemotron-3-super-report, where: "§2.1" }
+params_active: { v: 12.7e9, note: "12.1B without embeddings", source: nemotron-3-super-report, where: "§2.1" }
+layers: { v: 88, source: nemotron-3-super-config, where: num_hidden_layers }
+layer_pattern: { v: "M E M E M E M A E M E M E M E M A E M E M E M E M A E M E M E M E M E M A E M E M E M E M E M A E M E M E M E M E M A E M E M E M E M E M A E M E M E M E M A E M E M E M E M E", source: nemotron-3-super-config, where: "hybrid_override_pattern (M Mamba-2, E MoE, * attention): 40 / 40 / 8" }
+hidden_size: { v: 4096, source: nemotron-3-super-config, where: hidden_size }
+vocab_size: { v: 131072, source: nemotron-3-super-config, where: vocab_size }
+tie_embeddings: { v: false, source: nemotron-3-super-config, where: tie_word_embeddings }
+norm: { v: "RMSNorm, ε = 10⁻⁵", source: nemotron-3-super-report, where: "§2.1.3 (RMSNorm); config norm_eps" }
+attention: { v: gqa, source: nemotron-3-super-report, where: "§2.1.3" }
+heads: { v: 32, source: nemotron-3-super-config, where: num_attention_heads }
+kv_heads: { v: 2, source: nemotron-3-super-config, where: num_key_value_heads }
+head_dim: { v: 128, source: nemotron-3-super-config, where: head_dim }
+ffn: { v: moe, source: nemotron-3-super-report, where: "§2.1.1 (LatentMoE)" }
+ffn_activation: { v: squared ReLU, source: nemotron-3-super-config, where: "mlp_hidden_act: relu2" }
+routed_experts: { v: 512, source: nemotron-3-super-config, where: n_routed_experts }
+active_experts: { v: 22, source: nemotron-3-super-config, where: num_experts_per_tok }
+shared_experts: { v: 1, note: "twice an expert's width", source: nemotron-3-super-config, where: "n_shared_experts; moe_shared_expert_intermediate_size 5376 = 2 × 2688" }
+expert_hidden: { v: 2688, source: nemotron-3-super-config, where: moe_intermediate_size }
+router_scoring: { v: sigmoid, source: nemotron-3-super-report, where: "§2.4 (sigmoid router with expert bias)" }
+routed_scaling: { v: 5.0, source: nemotron-3-super-config, where: routed_scaling_factor }
+mtp_depth: { v: 1, note: "one head with shared weights, applied recursively to draft", source: nemotron-3-super-config, where: "num_nextn_predict_layers; report §2.1.2, Table 1 (2 steps share weights)" }
+context_length: { v: 1048576, display: 1M, source: nemotron-3-super-report, where: "§2.1.3 (HF config default 262144)" }
+training_tokens: { v: 25e12, source: nemotron-3-super-report, where: "§1, §2.4" }

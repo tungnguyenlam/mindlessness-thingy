@@ -7,61 +7,35 @@ prerequisites: [hybrid-ssm-attention, latent-moe, mtp, nvfp4]
 builds_on: [nemotron-3-nano]
 contrasts_with: []
 related: [aux-loss-free-balancing, deepseek-v3]
-sources: [nemotron-3-super-report, nemotron-3-super-config, nemotron-3-nano-report, nemotron-3-ultra-report, latentmoe-paper, primer-paper]
+sources: [nemotron-3-super-report, nemotron-3-nano-config, nemotron-3-super-config, nemotron-3-nano-report, nemotron-3-ultra-report, latentmoe-paper, primer-paper]
 status: draft
-updated: 2026-11-19
+updated: 2026-12-10
 ---
 
 Nemotron 3 Super "scales up the hybrid Mamba-Attention MoE architecture introduced in Nemotron-3 Nano" <Cite id="nemotron-3-super-report" where="§2.1" />. The layer recipe is the one described in [[hybrid-ssm-attention]]: mostly Mamba-2 layers, a few attention layers, and MoE feed-forward layers between them. It is also the first Nemotron model with three additions: [[latent-moe]], [[mtp]] and pretraining in [[nvfp4]] <Cite id="nemotron-3-super-report" where="Abstract, §1" />. This note covers those three and the scale-up. Follow the links for everything else.
 
-## The stack
+## The whole model
 
-<ArchDiagram
-  title="The three kinds of layer in Nemotron 3 Super"
-  caption="Each of the 88 layers is exactly one of these blocks, in the fixed order given by hybrid_override_pattern. Only the 8 attention layers add to the KV cache. Click a block to open its note."
-  blocks={[
-    { id: 'in', label: 'Hidden state', sub: '4096', role: 'activation', col: 1, row: 0 },
-    { id: 'mamba', label: 'Mamba-2 layer', sub: '× 40', role: 'op', col: 0, row: 1, link: 'mamba-2' },
-    { id: 'moe', label: 'LatentMoE layer', sub: '× 40 · 22 of 512 experts', role: 'weight', col: 1, row: 1, link: 'latent-moe' },
-    { id: 'attn', label: 'GQA attention', sub: '× 8 · 32 Q / 2 KV heads', role: 'op', col: 2, row: 1, link: 'gqa' },
-    { id: 'state', label: 'SSM state', sub: 'fixed size', role: 'cache', col: 0, row: 2, link: 'hybrid-ssm-attention' },
-    { id: 'kv', label: 'KV cache', sub: 'grows with context', role: 'cache', col: 2, row: 2, link: 'kv-cache' },
-    { id: 'out', label: 'Next layer', role: 'activation', col: 1, row: 3 },
-  ]}
-  edges={[
-    { from: 'in', to: 'mamba' },
-    { from: 'in', to: 'moe' },
-    { from: 'in', to: 'attn' },
-    { from: 'mamba', to: 'state', dashed: true },
-    { from: 'attn', to: 'kv', dashed: true },
-    { from: 'mamba', to: 'out' },
-    { from: 'moe', to: 'out' },
-    { from: 'attn', to: 'out' },
-  ]}
-/>
+<ModelOverview model="nemotron-3-super" caption="The whole model, drawn from the data. The layer stack counts every Mamba-2, attention and MoE block as its own layer, 88 in all; the MoE view draws the experts at full width, while Super runs them inside the latent (see LatentMoE below)." />
+
+Each of the 88 layers is exactly one block: a [[mamba-2]] mixer, a [[latent-moe]] feed-forward, or a [[gqa]] attention mixer <Cite id="nemotron-3-super-config" where="hybrid_override_pattern" />. Only the 8 attention layers add to the [[kv-cache]].
+
+<LayerStrip models={["nemotron-3-nano", "nemotron-3-super"]} caption="Nano (top) and Super (bottom), one column per layer. Super keeps the same rhythm, Mamba-2 and MoE alternating with an attention layer every so often, and makes the stack deeper." />
+
+<ModelDiagram model="nemotron-3-super" caption="Drawn from the data, which puts a mixer and an MoE feed-forward in one picture. In Super they are separate layers, each with its own norm and residual, so read this as two neighbouring layers: a mixer layer (Mamba-2 or attention), then an MoE layer." />
+
+<ModelSpec model="nemotron-3-super" />
 
 <Spec
-  title="Nemotron 3 Super at a glance"
+  title="Sizes the model data has no field for"
   rows={[
-    { label: 'Total parameters', value: '120.6B', source: 'nemotron-3-super-report', where: '§2.1' },
-    { label: 'Active per token', value: '12.7B', source: 'nemotron-3-super-report', where: '§2.1' },
-    { label: 'Layers', value: 88, source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Mamba-2 / MoE / attention layers', value: '40 / 40 / 8', source: 'nemotron-3-super-config', where: 'hybrid_override_pattern' },
-    { label: 'Hidden size', value: 4096, source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Query / KV heads', value: '32 / 2', source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Head dimension', value: 128, source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Mamba-2 heads × head dim', value: '128 × 64', source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'SSM state size', value: 128, source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Routed experts', value: 512, source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Active routed experts', value: 22, source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Shared experts', value: 1, source: 'nemotron-3-super-config', where: 'n_shared_experts' },
-    { label: 'Expert / shared expert hidden size', value: '2688 / 5376', source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'MoE latent width', value: 1024, source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'MTP layers', value: '2, shared weights', source: 'nemotron-3-super-report', where: 'Table 1' },
-    { label: 'Vocabulary', value: 131072, source: 'nemotron-3-super-config', where: 'vocab_size' },
-    { label: 'Pretraining tokens', value: '25T', source: 'nemotron-3-super-report', where: '§1, §2.4' },
+    { label: 'MoE latent width ℓ', value: 1024, source: 'nemotron-3-super-config', where: 'moe_latent_size' },
+    { label: 'Mamba-2 heads × head dim', value: '128 × 64', source: 'nemotron-3-super-config', where: 'mamba_num_heads, mamba_head_dim' },
+    { label: 'SSM state size', value: 128, source: 'nemotron-3-super-config', where: 'ssm_state_size' },
+    { label: 'Shared expert hidden size', value: 5376, source: 'nemotron-3-super-config', where: 'moe_shared_expert_intermediate_size' },
     { label: 'Long-context training length', value: '1,048,576', source: 'nemotron-3-super-report', where: '§2.6' },
   ]}
+  note="The generated MoE view draws the experts at the full hidden width. In Super they run inside the latent of width ℓ, between a down-projection and an up-projection: see the LatentMoE section below."
 />
 
 ## What changed from Nemotron 3 Nano
@@ -74,7 +48,13 @@ Nemotron 3 Super "scales up the hybrid Mamba-Attention MoE architecture introduc
 
 ### Bigger in every direction
 
-[[nemotron-3-nano]] has 52 layers, hidden size 2688, and 6 active of 128 routed experts <Cite id="nemotron-3-nano-report" where="Table 1" />. Super grows that to 88 layers, hidden size 4096, and 22 active of 512 <Cite id="nemotron-3-super-report" where="Table 1" />. Both keep the same attention shape: 32 query heads sharing 2 key/value heads.
+<Compare
+  models={["nemotron-3-nano", "nemotron-3-super"]}
+  fields={["params_total", "params_active", "layers", "hidden_size", "heads", "kv_heads", "routed_experts", "active_experts", "expert_hidden", "mtp_depth"]}
+  onlyDiff
+/>
+
+[[nemotron-3-nano]] grows in depth, width and expert count. Both keep the same attention shape: 32 query heads sharing 2 key/value heads <Cite id="nemotron-3-super-report" where="§2.1.3" />. The active share stays near one tenth of the parameters, because the expert pool grows faster than the experts used per token.
 
 ### LatentMoE
 

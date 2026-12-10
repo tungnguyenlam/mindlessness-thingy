@@ -9,12 +9,37 @@ contrasts_with: []
 related: [lfm2-5-2-6b-base, lfm2-5-2-6b]
 sources: [lfm2-5-2-6b-blog, lfm2-5-2-6b-tokenizer, lfm2-5-2-6b-base-tokenizer, lfm2-5-1-2b-instruct-tokenizer, lfm2-5-2-6b-config]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
 [[lfm2-5-2-6b-base]] and [[lfm2-5-2-6b]] read text through a bigger version of the [[lfm2-tokenizer]]. To better support non-Latin scripts, Liquid doubled the vocabulary to 128K by extending the existing tokenizer in place instead of retraining the model from scratch <Cite id="lfm2-5-2-6b-blog" where="Training" />. The pre-tokenizer rules are the same.
 
 ## How it splits text
+
+<ArchDiagram
+  title="Text becomes ids, stage by stage"
+  caption="The same stages as the 65K LFM2 tokenizer. The BPE stage changes: a piece that is already a whole token is kept before any merge runs, and the chat template, not the tokenizer, writes the begin-of-sequence id."
+  blocks={[
+    { id: 'text', label: 'Raw text', sub: 'one string', role: 'activation' },
+    { id: 'added', label: 'Added-token match', sub: 'specials cut out whole', role: 'op' },
+    { id: 'norm', label: 'Normalizer', sub: 'none', role: 'op' },
+    { id: 'split', label: 'Pre-tokenizer regex', sub: 'digits in runs of three', role: 'op' },
+    { id: 'bytes', label: 'Bytes to symbols', sub: 'byte-level alphabet', role: 'op', link: 'byte-level-bpe' },
+    { id: 'bpe', label: 'BPE merges', sub: 'whole tokens taken first', role: 'weight', link: 'byte-level-bpe' },
+    { id: 'ids', label: 'Token ids', sub: 'T ids', role: 'activation' },
+    { id: 'emb', label: 'Embedding table', sub: 'V × d', role: 'weight' },
+  ]}
+  edges={[
+    { from: 'text', to: 'added' },
+    { from: 'added', to: 'norm', label: 'other text' },
+    { from: 'norm', to: 'split' },
+    { from: 'split', to: 'bytes', label: 'pieces' },
+    { from: 'bytes', to: 'bpe' },
+    { from: 'bpe', to: 'ids' },
+    { from: 'added', to: 'ids', label: 'own id' },
+    { from: 'ids', to: 'emb', label: 'row lookup' },
+  ]}
+/>
 
 <TokenizerFlow tokenizer="lfm2-5-128k" samples={["vietnamese", "chinese", "japanese", "english", "code"]} />
 

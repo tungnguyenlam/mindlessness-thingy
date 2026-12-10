@@ -22,14 +22,23 @@ steps:
   - vision-language-connector
   - nemotron-3-5-super-vl
 status: draft
-updated: 2026-10-16
+updated: 2026-12-10
 ---
 
 NVIDIA's Nemotron 3 models face the same two pressures as the [[deepseek-lineage]]. The [[kv-cache]] limits how long and how many conversations a model can serve. Dense feed-forward layers make every parameter cost compute on every token. The answers differ where it matters most.
 
+<Timeline path="nemotron-lineage" caption="The three Nemotron models on this path, with the ideas each one adds. Super keeps Nano's layer rhythm and makes it deeper; 3.5 Super VL keeps Super's backbone layer for layer." />
+
 For attention, DeepSeek keeps attention in every layer and compresses it ([[mla]], then [[dsa]]). Nemotron replaces most attention layers with [[mamba-2]], whose state doesn't grow with context, and keeps a few [[gqa]] layers as anchors. That is the [[hybrid-ssm-attention]] design.
 
+<LayerStrip models={["nemotron-3-nano", "nemotron-3-super"]} caption="Nano (top) and Super (bottom), one column per layer. Most columns are Mamba-2 or MoE; the few attention columns are the only ones that keep a KV cache." />
+
 For the feed-forward layer, both families start from [[moe]] with fine-grained and shared experts ([[deepseek-moe]]), and that is where [[nemotron-3-nano]] sits. [[nemotron-3-super]] then adds [[latent-moe]], which shrinks the width the experts work in so more of them can be active. It also adds [[mtp]], the same extra objective DeepSeek-V3 uses, and pretrains in [[nvfp4]], a 4-bit successor to [[fp8-training]].
+
+<Compare
+  models={["nemotron-3-nano", "nemotron-3-super", "nemotron-3-5-super-vl"]}
+  fields={["params_total", "params_active", "layers", "hidden_size", "kv_heads", "routed_experts", "active_experts", "mtp_depth", "context_length"]}
+/>
 
 The last stretch adds vision. [[nemotron-3-5-super-vl]] keeps Super's backbone and adds a [[c-radio]] image encoder joined by a [[vision-language-connector]].
 

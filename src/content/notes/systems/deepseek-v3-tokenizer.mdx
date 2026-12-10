@@ -9,12 +9,37 @@ contrasts_with: []
 related: [deepseek-v3, deepseek-v3-2, deepseek-v2]
 sources: [deepseek-v3-report, deepseek-v2-report, deepseek-v3-tokenizer, deepseek-v2-tokenizer, deepseek-v3-2-tokenizer, deepseek-v3-config]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
 [[deepseek-v3]] and [[deepseek-v3-2]] read text through the same tokenizer. It is a [[byte-level-bpe]] tokenizer with an extended 128K vocabulary, retrained from DeepSeek-V2's with the pre-tokenizer and training data changed for multilingual compression <Cite id="deepseek-v3-report" where="§4.1" />. This note shows how it splits text; the model notes link here.
 
 ## How it splits text
+
+<ArchDiagram
+  title="Text becomes ids, stage by stage"
+  caption="Specials are cut out first and keep their own ids. Everything else is split by the regex rules, where digits go in runs of up to three and punctuation can keep the line break after it, then merged by BPE."
+  blocks={[
+    { id: 'text', label: 'Raw text', sub: 'one string', role: 'activation' },
+    { id: 'added', label: 'Added-token match', sub: 'specials cut out whole', role: 'op' },
+    { id: 'norm', label: 'Normalizer', sub: 'none', role: 'op' },
+    { id: 'split', label: 'Pre-tokenizer regex', sub: 'digits in runs of three', role: 'op' },
+    { id: 'bytes', label: 'Bytes to symbols', sub: 'byte-level alphabet', role: 'op', link: 'byte-level-bpe' },
+    { id: 'bpe', label: 'BPE merges', sub: 'learned merge table', role: 'weight', link: 'byte-level-bpe' },
+    { id: 'ids', label: 'Token ids', sub: 'T ids, BOS first', role: 'activation' },
+    { id: 'emb', label: 'Embedding table', sub: 'V × d', role: 'weight' },
+  ]}
+  edges={[
+    { from: 'text', to: 'added' },
+    { from: 'added', to: 'norm', label: 'other text' },
+    { from: 'norm', to: 'split' },
+    { from: 'split', to: 'bytes', label: 'pieces' },
+    { from: 'bytes', to: 'bpe' },
+    { from: 'bpe', to: 'ids' },
+    { from: 'added', to: 'ids', label: 'own id' },
+    { from: 'ids', to: 'emb', label: 'row lookup' },
+  ]}
+/>
 
 <TokenizerFlow tokenizer="deepseek-v3" />
 

@@ -1,0 +1,8 @@
+title: NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16 model.safetensors (Hugging Face)
+short: Dory 1.0-4B weights
+authors: NVIDIA Nemotron Labs
+year: 2026
+url: https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16/blob/main/model.safetensors
+type: config
+accessed: 2026-12-10
+notes: Tensor names and shapes read from the safetensors header; 3,975,229,440 BF16 parameters per the Hugging Face file metadata.

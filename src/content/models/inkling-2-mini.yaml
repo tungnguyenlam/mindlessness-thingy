@@ -1,0 +1,21 @@
+title: Inkling 2 Mini
+note: inkling-2-mini
+family: inkling
+params_total: { v: 26.4e9, source: inkling-2-mini-card, where: "2. Model properties: Parameters" }
+params_active: { v: 3.4e9, note: "per pass; 5.4B with the three passes it runs", source: inkling-2-mini-card, where: "2. Model properties: Parameters (note)" }
+layers: { v: 24, note: "48 layer visits per token: layers 6–17 run three times", source: inkling-2-mini-config, where: "text_config.num_hidden_layers; loop_config" }
+layer_pattern: { v: "AE*24", source: inkling-2-mini-config, where: "text_config: attention (local or global) and MoE in every layer" }
+hidden_size: { v: 2304, source: inkling-2-mini-config, where: text_config.hidden_size }
+vocab_size: { v: 201024, source: inkling-2-mini-config, where: "text_config.vocab_size (unpadded 200058)" }
+norm: { v: "RMSNorm, ε = 10⁻⁶", source: inkling-2-mini-config, where: text_config.rms_norm_eps }
+attention: { v: gqa, source: inkling-2-mini-config, where: "text_config.num_attention_heads, num_key_value_heads" }
+heads: { v: 24, source: inkling-2-mini-config, where: text_config.num_attention_heads }
+kv_heads: { v: 8, source: inkling-2-mini-config, where: text_config.num_key_value_heads }
+head_dim: { v: 128, source: inkling-2-mini-config, where: text_config.head_dim }
+ffn: { v: moe, source: inkling-2-mini-card, where: "2. Model properties: Architecture type" }
+routed_experts: { v: 128, source: inkling-2-mini-config, where: text_config.n_routed_experts }
+active_experts: { v: 8, source: inkling-2-mini-config, where: text_config.num_experts_per_tok }
+shared_experts: { v: 0, source: inkling-2-mini-config, where: text_config.n_shared_experts }
+expert_hidden: { v: 1152, source: inkling-2-mini-config, where: text_config.intermediate_size }
+routed_scaling: { v: 8.0, source: inkling-2-mini-config, where: text_config.route_scale }
+context_length: { v: 1048576, display: 1M, source: inkling-2-mini-card, where: "2. Model properties: Input modalities" }

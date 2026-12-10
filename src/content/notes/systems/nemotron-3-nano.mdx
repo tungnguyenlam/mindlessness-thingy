@@ -7,68 +7,39 @@ prerequisites: [hybrid-ssm-attention]
 builds_on: []
 contrasts_with: []
 related: [deepseek-moe]
-sources: [nemotron-3-nano-report, nemotron-h-paper, nemotron-3-super-report, nemotron-3-ultra-report, nemotron-3-5-report, nemotron-3-nano-omni-report]
+sources: [nemotron-3-nano-report, nemotron-3-nano-config, nemotron-h-paper, nemotron-3-super-report, nemotron-3-ultra-report, nemotron-3-5-report, nemotron-3-nano-omni-report]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
 Nemotron 3 Nano is NVIDIA's smallest Nemotron 3: a hybrid Mamba-attention MoE of 31.6B parameters, 3.2B active per token <Cite id="nemotron-3-nano-report" where="§1, §2.1" />. The rest of the family grows from it — [[nemotron-3-super]]'s report says it "scales up the hybrid Mamba-Attention MoE architecture introduced in Nemotron-3 Nano" <Cite id="nemotron-3-super-report" where="§2.1" /> — and [[nemotron-lineage]] lays out the whole line. Nano predates the family's two defining additions: it has neither [[latent-moe]] nor [[mtp]] <Cite id="nemotron-3-super-report" where="Abstract, §1" />.
 
-## The stack
+## The whole model
 
-<ArchDiagram
-  title="The three kinds of layer in Nemotron 3 Nano"
-  caption="Each layer of the network is exactly one of these blocks, in the order of the pattern below. Only the attention layers add to a cache that grows with the context; the Mamba-2 layers keep reusing their state."
-  blocks={[
-    { id: 'in', label: 'Hidden state', sub: 'd', role: 'activation' },
-    { id: 'mamba', label: 'Mamba-2 layer', sub: 'fixed-size state', role: 'op', link: 'mamba-2' },
-    { id: 'moe', label: 'MoE layer', sub: 'routed + shared experts', role: 'weight', link: 'deepseek-moe' },
-    { id: 'attn', label: 'GQA attention', sub: 'grows the KV cache', role: 'op', link: 'gqa' },
-    { id: 'state', label: 'SSM state', sub: 'constant size', role: 'cache', link: 'hybrid-ssm-attention' },
-    { id: 'kv', label: 'KV cache', sub: 'grows with context', role: 'cache', link: 'kv-cache' },
-    { id: 'out', label: 'Next layer', role: 'activation' },
-  ]}
-  edges={[
-    { from: 'in', to: 'mamba' },
-    { from: 'in', to: 'moe' },
-    { from: 'in', to: 'attn' },
-    { from: 'mamba', to: 'state', dashed: true },
-    { from: 'attn', to: 'kv', dashed: true },
-    { from: 'mamba', to: 'out' },
-    { from: 'moe', to: 'out' },
-    { from: 'attn', to: 'out' },
-  ]}
-/>
+<ModelOverview model="nemotron-3-nano" caption="The whole model, drawn from the data. The layer stack counts every Mamba-2, attention and MoE block as its own layer, 52 in all, each with its own norm and residual." />
 
-The layout is the [[hybrid-ssm-attention]] recipe that Nemotron-H introduced, replacing most attention layers with Mamba ones <Cite id="nemotron-h-paper" where="Abstract" />, fixed here as a single pattern <Cite id="nemotron-3-nano-report" where="Fig. 2" />. The pattern, with M for Mamba-2, E for MoE and \* for attention:
+Each of the 52 layers is exactly one block: a [[mamba-2]] mixer, an MoE feed-forward, or a [[gqa]] attention mixer <Cite id="nemotron-3-nano-config" where="hybrid_override_pattern" />. The strip below shows where the six attention layers sit. Only they add to a [[kv-cache]] that grows with the context; the Mamba-2 layers keep a state of fixed size.
 
-```
-MEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEMEM*EMEMEMEME
-```
+<LayerStrip model="nemotron-3-nano" caption="One column per layer, in order. Mamba-2 and MoE layers alternate, and an attention layer appears about every eight layers." />
 
-<Callout type="note">
-Table 1 counts two shared experts. The released config lists one at twice a routed expert's width, and the model card says "128 experts plus 1 shared" — both readings unverified here, so treat the count as unsettled.
-</Callout>
+The layout is the [[hybrid-ssm-attention]] recipe that Nemotron-H introduced, replacing most attention layers with Mamba ones <Cite id="nemotron-h-paper" where="Abstract" />, fixed here as a single pattern <Cite id="nemotron-3-nano-report" where="Fig. 2" />.
+
+<ModelSpec model="nemotron-3-nano" />
 
 <Spec
-  title="Nemotron 3 Nano at a glance"
+  title="Sizes the model data has no field for"
   rows={[
-    { label: 'Total / active parameters', value: '31.6B / 3.2B', source: 'nemotron-3-nano-report', where: '§1, §2.1' },
-    { label: 'Layers', value: 52, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Mamba-2 / MoE / attention layers', value: '23 / 23 / 6', source: 'nemotron-3-nano-report', where: 'Fig. 2' },
-    { label: 'Hidden size', value: 2688, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Query / KV heads', value: '32 / 2', source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Head dimension', value: 128, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Mamba-2 heads × head dim', value: '64 × 64', source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'SSM state size', value: 128, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Routed experts', value: 128, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Active routed experts', value: 6, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Shared experts', value: 2, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Expert hidden size', value: 1856, source: 'nemotron-3-nano-report', where: 'Table 1' },
-    { label: 'Pretraining tokens', value: '25T', source: 'nemotron-3-nano-report', where: '§1, §2.4' },
+    { label: 'Mamba-2 heads × head dim', value: '64 × 64', source: 'nemotron-3-nano-config', where: 'mamba_num_heads, mamba_head_dim' },
+    { label: 'SSM state size', value: 128, source: 'nemotron-3-nano-config', where: 'ssm_state_size' },
+    { label: 'Mamba-2 groups', value: 8, source: 'nemotron-3-nano-config', where: 'n_groups' },
+    { label: 'Shared expert hidden size', value: 3712, source: 'nemotron-3-nano-config', where: 'moe_shared_expert_intermediate_size' },
     { label: 'Long-context tokens', value: '121B', source: 'nemotron-3-nano-report', where: '§2.5' },
   ]}
 />
+
+<Callout type="note">
+Table 1 counts two shared experts <Cite id="nemotron-3-nano-report" where="Table 1" />. The released config lists one, at twice a routed expert's width (3,712 = 2 × 1,856) <Cite id="nemotron-3-nano-config" where="n_shared_experts, moe_shared_expert_intermediate_size" />. With a squared-ReLU expert and no gate, two experts side by side compute the same function as one expert twice as wide, so this suggests the two readings describe the same weights.
+</Callout>
 
 ## What is new
 
