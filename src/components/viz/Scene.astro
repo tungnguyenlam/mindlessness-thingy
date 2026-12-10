@@ -1,10 +1,14 @@
 ---
 import '../../styles/player.css';
+import { mathHtml, mathSvg, esc } from '../../lib/scenes/kit.mjs';
 // A live animation from a scene file: src/lib/scenes/<name>.mjs (contract in src/lib/scenes/kit.mjs).
 // The first beat is drawn on the server, so the page lays out the same before the script runs; the
 // script then plays the beats in a loop while on screen (src/scripts/player.ts), tweening the state.
 //   <Scene name="mha-heads" title="..." caption="..." />
 // Restorable: the beat comes back, paused (whenReady waits for the scene file to load).
+// Symbols in `say` lines and SVG text (d_h, W^O, h_{t-1}) are set as sub/superscripts (kit.mjs
+// mathHtml/mathSvg) unless the scene sets math: false. On a phone the panel runs to the screen
+// edges, so the picture gets the whole width.
 interface Props {
   name: string;
   title: string;
@@ -16,15 +20,17 @@ const scene = mods[`../../lib/scenes/${name}.mjs`]?.default;
 if (!scene?.beats?.length || typeof scene.draw !== 'function') throw new Error(`<Scene name="${name}">: no scene at src/lib/scenes/${name}.mjs (needs viewBox, beats and draw; see kit.mjs)`);
 const [w, h] = scene.viewBox;
 const DEFS = '<defs><marker id="sc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 Z" fill="currentColor"/></marker></defs>';
-const first = DEFS + scene.draw(scene.beats[0].state, scene.setup?.() ?? {});
+const math = scene.math !== false;
+const first = DEFS + (math ? mathSvg : (x: string) => x)(scene.draw(scene.beats[0].state, scene.setup?.() ?? {}));
+const say = (s: string) => (math ? mathHtml(esc(s)) : esc(s));
 ---
 
-<x-scene class="scene live ui" data-restorable data-scene={name} tabindex="-1">
+<x-scene class="scene live ui" data-restorable data-scene={name} data-math={math ? undefined : 'off'} tabindex="-1">
   <p class="sc-title">{title}</p>
   <svg class="sc-svg sc-watch" viewBox={`0 0 ${w} ${h}`} style={`--w:${w}`} role="img" aria-label={title} set:html={first} />
   <div class="player">
     <p class="says" aria-live="polite">
-      {scene.beats.map((b: { say: string }, i: number) => <span class="say" hidden={i > 0 ? true : undefined}>{b.say}</span>)}
+      {scene.beats.map((b: { say: string }, i: number) => <span class="say" hidden={i > 0 ? true : undefined} set:html={say(b.say)} />)}
     </p>
     <div class="controls" hidden>
       <button type="button" class="play" aria-label="Pause">
@@ -35,11 +41,12 @@ const first = DEFS + scene.draw(scene.beats[0].state, scene.setup?.() ?? {});
       </span>
     </div>
   </div>
-  {caption && <p class="sc-caption">{caption}</p>}
+  {caption && <p class="sc-caption" set:html={say(caption)} />}
 </x-scene>
 
 <script>
   import { mountPlayer, tweener, type Player } from '../../scripts/player';
+  import { mathSvg } from '../../lib/scenes/kit.mjs';
 
   const scenes = import.meta.glob('../../lib/scenes/*.mjs');
   type Beat = { say: string; state: Record<string, any>; ms?: number; tween?: number; linear?: boolean; from?: Record<string, any> };
@@ -67,7 +74,8 @@ const first = DEFS + scene.draw(scene.beats[0].state, scene.setup?.() ?? {});
       const svg = this.querySelector<SVGSVGElement>('svg.sc-svg')!;
       const ctx = scene.setup?.() ?? {};
       let flags: Record<string, unknown> = {};
-      const tw = tweener<Record<string, any>>((s) => (svg.innerHTML = DEFS + scene.draw({ ...s, ...flags }, ctx)));
+      const fmt = this.dataset.math === 'off' ? (x: string) => x : mathSvg;
+      const tw = tweener<Record<string, any>>((s) => (svg.innerHTML = DEFS + fmt(scene.draw({ ...s, ...flags }, ctx))));
       const split = (st: Record<string, any>) => {
         const nums: Record<string, any> = {};
         const rest: Record<string, unknown> = {};
@@ -104,6 +112,26 @@ const first = DEFS + scene.draw(scene.beats[0].state, scene.setup?.() ?? {});
   .scene:focus {
     outline: none;
   }
+  .scene:focus-visible {
+    outline: 2px solid var(--ink-soft);
+    outline-offset: 2px;
+  }
+  /* On a phone the panel runs to the screen edges: every pixel of width goes to the picture, whose
+     labels would otherwise render below 9 px. */
+  @media (max-width: 560px) {
+    .scene {
+      margin-inline: calc(-1 * clamp(1rem, 3vw, 2rem));
+      width: auto;
+      padding: 0.85rem 0.5rem 0.9rem;
+      border-inline: 0;
+      border-radius: 0;
+    }
+    .sc-title,
+    .scene :global(.player),
+    .sc-caption {
+      padding-inline: 0.5rem;
+    }
+  }
   .sc-title {
     margin: 0 0 0.6rem;
     font-weight: 600;
@@ -118,6 +146,11 @@ const first = DEFS + scene.draw(scene.beats[0].state, scene.setup?.() ?? {});
     font-family: var(--font-ui);
     overflow: visible;
     color: var(--ink-soft);
+  }
+  .sc-caption :global(sub),
+  .sc-caption :global(sup) {
+    font-size: 0.72em;
+    line-height: 0;
   }
   .sc-caption {
     margin: 0.6rem 0 0;
@@ -149,6 +182,10 @@ const first = DEFS + scene.draw(scene.beats[0].state, scene.setup?.() ?? {});
   .scene :global(svg .tb) { font-weight: 600; }
   .scene :global(svg .ts) { font-size: 10.5px; fill: var(--ink-soft); }
   .scene :global(svg .tm) { font-family: var(--font-mono); }
+  .scene :global(svg .tl) { font-size: 13.5px; }
+  .scene :global(svg .num) { font-variant-numeric: tabular-nums; }
+  .scene :global(svg text.on) { fill: var(--paper-raised); }
+  .scene :global(svg .halo) { paint-order: stroke; stroke: var(--paper-raised); stroke-width: 3.5px; stroke-linejoin: round; }
   .scene :global(svg .tc) { text-anchor: middle; }
   .scene :global(svg .te) { text-anchor: end; }
   .scene :global(svg text.act) { stroke: none; fill: var(--role-activation); }
@@ -156,4 +193,7 @@ const first = DEFS + scene.draw(scene.beats[0].state, scene.setup?.() ?? {});
   .scene :global(svg text.cache) { stroke: none; fill: var(--role-cache); }
   .scene :global(svg text.route) { stroke: none; fill: var(--role-route); }
   .scene :global(svg text.faint) { stroke: none; fill: var(--ink-faint); }
+  .scene :global(svg text.op) { stroke: none; fill: var(--role-op); }
+  .scene :global(svg text.ink) { stroke: none; fill: var(--ink); }
+  .scene :global(svg text.halo) { stroke: var(--paper-raised); }
 </style>
