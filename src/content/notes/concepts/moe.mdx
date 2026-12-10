@@ -9,7 +9,7 @@ contrasts_with: []
 related: []
 sources: [sparsely-gated-moe-paper]
 status: draft
-updated: 2026-11-12
+updated: 2026-12-10
 ---
 
 The feed-forward network in a [[transformer-block]] carries most of a layer's parameters, and every token pays for all of them. The sparsely-gated MoE layer replaces that one network with $n$ expert networks and a small trainable router that computes a sparse gate per token, so only $k$ experts run <Cite id="sparsely-gated-moe-paper" where="§1.2, §2" />. Parameters then grow with $n$, while the work each token does grows only with $k$.
@@ -46,6 +46,12 @@ The feed-forward network in a [[transformer-block]] carries most of a layer's pa
 Each expert is a normal feed-forward network from width $d$ to width $d_e$ and back to $d$. The router decides which of them this token reaches, and the layer output is the sum of their results, each scaled by its gate.
 
 ## How it works
+
+<Scene
+  name="moe-topk-gate"
+  title="KeepTopK, then softmax: k gates and exact zeros"
+  caption="Toy scores for 8 experts with k = 2. Compare the second beat, where every gate is non-zero, with the last, where six gates are exactly zero and those experts are never computed."
+/>
 
 Turn the picture into a formula. The router is one linear layer $W_g$ that scores every expert for this token, $s(x) = x W_g$ <Cite id="sparsely-gated-moe-paper" where="§2.1" />. Keep the $k$ largest scores and send the rest to $-\infty$ before the softmax, so those gates come out exactly zero while the survivors are renormalised to add up to one:
 
