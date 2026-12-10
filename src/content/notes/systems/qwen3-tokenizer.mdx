@@ -43,7 +43,7 @@ updated: 2026-12-10
 
 <TokenizerFlow tokenizer="qwen3" />
 
-The pre-tokenizer is the same as Qwen2.5: NFC, letters-only words, one digit at a time, punctuation that keeps the line breaks after it <Cite id="qwen3-tokenizer" where="tokenizer.json pre_tokenizer" />. Ordinary text therefore tokenizes the same way. Switch to the chat sample on the card to see `<think>` and `</think>` appear as single specials.
+The splitting is the same as in Qwen2.5. Text is normalized to NFC, words contain only letters, each digit is its own piece, and punctuation keeps the line breaks after it <Cite id="qwen3-tokenizer" where="tokenizer.json pre_tokenizer" />. Ordinary text therefore tokenizes the same way. Switch to the chat sample on the card to see `<think>` and `</think>` appear as single special tokens.
 
 ## At a glance
 
@@ -53,8 +53,8 @@ The pre-tokenizer is the same as Qwen2.5: NFC, letters-only words, one digit at 
 
 <TokenizerCompare tokenizers={["qwen2-5", "qwen3"]} caption="The same samples through both tokenizers. Counts match because the BPE vocabulary and merges are the same; only the added specials differ." />
 
-Four added tokens sit past Qwen2.5's last id: `<tool_response>`, `</tool_response>`, `<think>` and `</think>` <Cite id="qwen3-tokenizer" where="tokenizer.json added_tokens (ids 151665–151668)" />. The chat template can wrap a reasoning trace in the think pair, or skip it, which is how one [[qwen3-235b-a22b]] checkpoint switches thinking mode without swapping models.
+Four added tokens sit past Qwen2.5's last id: `<tool_response>`, `</tool_response>`, `<think>` and `</think>` <Cite id="qwen3-tokenizer" where="tokenizer.json added_tokens (ids 151665–151668)" />. The chat template can put the model's reasoning between the two think tokens, or leave them out. That is how one [[qwen3-235b-a22b]] checkpoint switches thinking on and off.
 
 ## Ids and embedding rows
 
-The ids run from 0 to 151,668 <Cite id="qwen3-tokenizer" where="added_tokens" />. The model's embedding table has 151,936 rows <Cite id="qwen3-235b-a22b-config" where="vocab_size" />, so a few hundred rows are padding. [[qwen3-5-tokenizer]] does not extend this table: it is a new 248K vocabulary.
+The ids run from 0 to 151,668 <Cite id="qwen3-tokenizer" where="added_tokens" />. The model's embedding table has 151,936 rows <Cite id="qwen3-235b-a22b-config" where="vocab_size" />, so a few hundred rows are padding that no id reaches. [[qwen3-5-tokenizer]] does not extend this table: it is a new 248K vocabulary.

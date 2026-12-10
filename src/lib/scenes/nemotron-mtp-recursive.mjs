@@ -4,19 +4,19 @@ export default {
   viewBox: [460, 248],
   beats: [
     {
-      say: 'Super 3.5 VL keeps one MTP head (Attn + MoE) and reuses the main LM head.',
+      say: 'Super 3.5 VL has one MTP head (Attn + MoE). It reuses the main LM head for output.',
       state: { phase: 0, recur: 0, drafts: 1, accept: 0 },
     },
     {
-      say: 'Instead of multiple heads, the single head loops recursively, mixing earlier MTP steps.',
+      say: 'To draft more tokens, this one head runs again and again, reusing its earlier steps.',
       state: { phase: 1, recur: 1, drafts: 7, accept: 0 },
     },
     {
-      say: 'SFT, RL, and vision shift the backbone, leaving the warm-up head at 3.787 / 7 accepted.',
+      say: 'SFT, RL and vision training change the backbone. The old head gets 3.787 / 7 accepted.',
       state: { phase: 2, recur: 1, drafts: 7, accept: 3.787 },
     },
     {
-      say: 'Post-training MTP boosting re-fits only the draft head, raising acceptance to 4.612 / 7.',
+      say: 'MTP boosting then retrains only the draft head, which raises this to 4.612 / 7.',
       state: { phase: 3, recur: 1, drafts: 7, accept: 4.612 },
     },
   ],

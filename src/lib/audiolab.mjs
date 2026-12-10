@@ -366,7 +366,7 @@ export const ANATOMY_ITEMS = [
     f0: 150,
     f1: 7600,
     where: 'Waveform: narrow spike · Spectrogram: tall vertical column',
-    why: 'A sudden air release (like /p/ or a drum hit) lasts only a few milliseconds, so by time–frequency uncertainty its energy spreads across almost every frequency at once.',
+    why: 'A sudden release of air (like /p/ or a drum hit) lasts only a few milliseconds. A very short sound cannot have one precise frequency, so its energy covers almost all frequencies.',
   },
   {
     id: 'harmonics',
@@ -377,7 +377,7 @@ export const ANATOMY_ITEMS = [
     f0: 120,
     f1: 1650,
     where: 'Waveform: repeating periodic cycles · Spectrogram: parallel stacked bands',
-    why: 'Vocal folds vibrate periodically at fundamental frequency f₀, producing integer multiples (2f₀, 3f₀, …). Steady pitch traces flat or gently curving stripes stacked vertically.',
+    why: 'Vocal folds vibrate at a fundamental frequency f₀, which also produces 2f₀, 3f₀, and so on. So a steady pitch draws stacked stripes that are flat or gently curved.',
   },
   {
     id: 'formants',
@@ -388,7 +388,7 @@ export const ANATOMY_ITEMS = [
     f0: 420,
     f1: 2350,
     where: 'Spectrogram: bright intensity peaks across harmonic stripes (F₁, F₂)',
-    why: 'Your tongue and lips shape the throat into resonant cavities that boost certain harmonics (F₁ ~500–750 Hz, F₂ ~1.3–2.0 kHz). Moving F₁ and F₂ separates "ee" from "ah".',
+    why: 'Your tongue and lips shape cavities that make some harmonics louder (F₁ ~500–750 Hz, F₂ ~1.3–2.0 kHz). Different positions of F₁ and F₂ are what separate "ee" from "ah".',
   },
   {
     id: 'fricative',
@@ -399,7 +399,7 @@ export const ANATOMY_ITEMS = [
     f0: 2100,
     f1: 7600,
     where: 'Waveform: dense irregular fuzz · Spectrogram: speckled cloud above 2.2 kHz',
-    why: 'Air forced past the tongue for "sh" or "s" has no periodic vocal-fold vibration, so there are no clean harmonic stripes—only random high-frequency energy with high zero-crossing rate.',
+    why: 'For "sh" or "s", air rushes past the tongue and the vocal folds do not vibrate. So there are no stripes, only random high-frequency noise that crosses zero very often.',
   },
   {
     id: 'silence',
@@ -410,7 +410,7 @@ export const ANATOMY_ITEMS = [
     f0: 150,
     f1: 7600,
     where: 'Waveform: flat line at 0 · Spectrogram: dark gap between phonemes',
-    why: 'In log (dB) mode, values below the floor (e.g. −60 dB) clip to the darkest shade so quiet breaths or silence do not wash out real speech cues.',
+    why: 'In log (dB) mode, every value below a floor (e.g. −60 dB) gets the darkest shade. This keeps quiet breaths and background noise from hiding the speech.',
   },
   {
     id: 'nyquist',
@@ -421,6 +421,6 @@ export const ANATOMY_ITEMS = [
     f0: 7100,
     f1: 8000,
     where: 'Spectrogram top border: f_max = f_s / 2',
-    why: 'A 16 kHz waveform can only represent frequencies up to 8 kHz without aliasing. Anything faster must be filtered out before sampling.',
+    why: 'Sampling at 16 kHz can only capture frequencies up to 8 kHz. Higher ones would show up as false lower ones (aliasing), so they must be filtered out before sampling.',
   },
 ];

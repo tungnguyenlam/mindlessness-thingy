@@ -15,10 +15,12 @@ steps:
   - qwen3-6-27b
   - qwen3-8-2-4t-a95b
 status: draft
-updated: 2026-10-21
+updated: 2026-12-10
 ---
 
-Qwen's open-weight flagships are easiest to read as a chain of mixer choices. [[qwen2-5-72b]] is dense [[gqa]]: every layer writes a [[kv-cache]]. [[qwen3-235b-a22b]] keeps that attention and grows parameters with [[moe]] instead of width. [[qwen3-5-397b-a17b]] then spends most layers on [[gated-deltanet]], so the cache grows in only every fourth layer, and [[qwen3-8-2-4t-a95b]] scales that hybrid to a Max-class 2.4T model. [[qwen3-6-27b]] is the dense sibling on the same 3-then-1 layout.
+Qwen's open-weight flagships are easiest to read as a series of choices about the mixer, the part of a layer that moves information between tokens. [[qwen2-5-72b]] uses [[gqa]] and a dense feed-forward, so every layer writes a [[kv-cache]]. [[qwen3-235b-a22b]] keeps that attention and adds parameters with [[moe]] instead of making the layers wider.
+
+[[qwen3-5-397b-a17b]] then uses [[gated-deltanet]] in most layers, so only every fourth layer has a cache that grows. [[qwen3-8-2-4t-a95b]] scales that hybrid to a Max-class 2.4T model. [[qwen3-6-27b]] is a smaller sibling with the same 3-then-1 layout and a dense feed-forward.
 
 <Timeline path="qwen-lineage" />
 

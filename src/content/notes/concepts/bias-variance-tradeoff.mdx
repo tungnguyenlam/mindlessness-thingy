@@ -9,10 +9,10 @@ contrasts_with: []
 related: [double-descent]
 sources: [esl-book, geman-bias-variance-paper, bagging-paper, random-forests-paper, gradient-boosting-paper, rethinking-generalization-paper, neal-bias-variance-paper, rethinking-bias-variance-paper, belkin-double-descent-paper]
 status: draft
-updated: 2026-10-20
+updated: 2026-12-10
 ---
 
-A model learns from one training set, but we care about how it does on new data. It can fail in two different ways. It can be too rigid to follow the real pattern, or it can follow the accidents of its own training set so closely that a different training set would give a different model. The first failure is called **bias**, the second **variance**, and the picture below measures both.
+A model learns from one training set, but we care about how it does on new data. It can fail in two different ways. It can be too rigid to follow the real pattern, or it can follow the random details of its own training set so closely that a different training set would give a different model. The first failure is called **bias**, the second **variance**, and the picture below measures both.
 
 ## The idea in one picture
 
@@ -25,7 +25,7 @@ A model learns from one training set, but we care about how it does on new data.
 
 Every number in this picture is computed in your browser. We draw 32 training sets from the same dashed curve $f$, each with 20 points and random noise on $y$. We fit the same model to each one, so we get 32 green lines. The dots belong to one of those training sets, and the bold green line is its fit.
 
-The **variance** is how far the green lines spread around their own average. The **bias** is the orange gap between that average and the true curve. At degree 1 the lines agree with each other but all miss the bends, so bias is large and variance small. At degree 15 they bend through every dot, noise included, so they disagree wildly: variance is large. In between, a degree near 3 to 5 keeps both small, and that is where test error is lowest.
+The **variance** is how far the green lines spread around their own average. The **bias** is the orange gap between that average and the true curve. At degree 1 the lines agree with each other but all miss the bends, so bias is large and variance small. At degree 15 they bend through every dot, noise included, so they differ greatly from each other: variance is large. In between, a degree near 3 to 5 keeps both small, and that is where test error is lowest.
 
 ## Where the three parts come from
 
@@ -82,7 +82,7 @@ $$\text{Err}(x) = \sigma^2 + \Big[f(x) - \tfrac{1}{k}\textstyle\sum_{\ell=1}^{k}
 
 where $x_{(\ell)}$ is the $\ell$-th nearest neighbour <Cite id="esl-book" where="§7.3" />. So $k = 1$ has the lowest bias and the highest variance, and $k = n$ predicts the global mean everywhere.
 
-**Decision trees.** Depth is the knob <Cite id="esl-book" where="§9.2" />. A shallow tree cuts the input into a few large boxes and predicts one constant per box, which is biased. A deep tree keeps splitting until each leaf holds one training point, so it reproduces the noise of that point. Pruning and a minimum leaf size turn the knob back.
+**Decision trees.** Depth is the knob <Cite id="esl-book" where="§9.2" />. A shallow tree cuts the input into a few large boxes and predicts one constant per box, which is biased. A deep tree keeps splitting until each leaf holds one training point, so it reproduces the noise of that point. Pruning and a minimum leaf size turn the knob back toward the rigid end.
 
 **Kernel methods and SVMs.** An RBF kernel compares points with $\exp(-\lVert x - x' \rVert^2 / 2\ell^2)$, the same kernel an RBF support vector machine uses; the tab fits kernel ridge regression. A wide kernel (large $\ell$, so a small $\gamma = 1/2\ell^2$) gives a smooth, biased fit. A narrow kernel lets each point affect only its own neighbourhood, so the fit follows each point's noise. In an SVM the margin parameter $C$ is a second knob: a large $C$ punishes every training error and so raises variance <Cite id="esl-book" where="§12.3" />.
 
@@ -97,11 +97,11 @@ The tradeoff is not a law that ties bias and variance together. Ensembles combin
   caption="Random forest: the orange curve stays flat while the green one falls. Boosting: the orange curve falls round after round, until the green one starts to climb."
 />
 
-**Bagging and random forests attack variance.** A random forest trains many deep trees, each on a bootstrap resample of the data, and averages them <Cite id="bagging-paper" /> <Cite id="random-forests-paper" />. Each tree has low bias and high variance. Averaging does not change the average model, so bias stays put, but it cancels part of the disagreement between trees, so variance falls as trees are added.
+**Bagging and random forests lower variance.** A random forest trains many deep trees, each on a bootstrap resample of the data, and averages them <Cite id="bagging-paper" /> <Cite id="random-forests-paper" />. Each tree has low bias and high variance. Averaging does not change the average model, so bias stays put, but it cancels part of the disagreement between trees, so variance falls as trees are added.
 
 Variance stops falling when what remains is shared by all trees: they were trained on overlapping data, so their errors are correlated. Random forests also pick a random subset of features at each split, which makes the trees less alike and lowers that floor <Cite id="esl-book" where="§15.2" />. With only one input, as in the lab, this part has no effect.
 
-**Boosting attacks bias.** Gradient boosting starts from a weak, biased model (here a tree with one split) and adds models one at a time, each fit to the errors that remain <Cite id="gradient-boosting-paper" />. Every round removes some bias. After many rounds the sum starts to fit noise, so variance rises again. This is why boosting needs early stopping or a small learning rate <Cite id="esl-book" where="§10.12" />.
+**Boosting lowers bias.** Gradient boosting starts from a weak, biased model (here a tree with one split) and adds models one at a time, each fit to the errors that remain <Cite id="gradient-boosting-paper" />. Every round removes some bias. After many rounds the sum starts to fit noise, so variance rises again. This is why boosting needs early stopping or a small learning rate <Cite id="esl-book" where="§10.12" />.
 
 ## The knobs side by side
 

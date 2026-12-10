@@ -4,19 +4,19 @@ export default {
   viewBox: [460, 252],
   beats: [
     {
-      say: 'Each request turns images, prompt, and state into a large prefix P and a small action suffix X^k.',
+      say: 'A request has a large prefix P (images, prompt, state) and a small action suffix X^k.',
       state: { naive: 0.3, reuse: 0.1, step: 0, st: 0 },
     },
     {
-      say: 'Without reuse, all T = 4 Euler steps recompute the heavy observation prefix P from scratch.',
+      say: 'Without reuse, each of the T = 4 Euler steps computes the costly prefix P again.',
       state: { naive: 1, reuse: 0.15, step: 1, st: 1 },
     },
     {
-      say: 'Observation reuse computes prefix P once into cache, then steps only the light suffix head E.',
+      say: 'With reuse, P is computed once and cached. Each step then runs only the small head E.',
       state: { naive: 0.35, reuse: 1, step: 1, st: 2 },
     },
     {
-      say: 'After T steps produce H actions, the robot runs the first S actions and discards the temporary cache.',
+      say: 'After T steps give H actions, the robot runs the first S and the cache is thrown away.',
       state: { naive: 0.35, reuse: 1, step: 1, st: 3 },
     },
   ],

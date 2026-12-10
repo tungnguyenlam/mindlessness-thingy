@@ -55,19 +55,19 @@ export default {
   viewBox: [460, 266],
   beats: [
     {
-      say: 'mHC keeps 4 residual copies while Layer F still reads and returns width d.',
+      say: 'mHC keeps 4 residual copies, but Layer F still reads and returns width d.',
       state: { unc: 0, ds: 0, fMix: 0.4, hot: 'layer' },
     },
     {
-      say: 'An unconstrained 4×4 map B lets row and col sums drift, exploding norm over depth.',
+      say: 'With no limits on the 4×4 map B, its sums drift and the signal can grow layer by layer.',
       state: { unc: 1, ds: 0, fMix: 0.4, hot: 'unc' },
     },
     {
-      say: 'Sinkhorn-Knopp rescales rows and cols to 1, locking B onto doubly stochastic matrices.',
+      say: 'Sinkhorn-Knopp rescales B until every row and column sums to 1 (doubly stochastic).',
       state: { unc: 0, ds: 1, fMix: 0.4, hot: 'ds' },
     },
     {
-      say: 'Doubly stochastic B conserves signal norm across layers while adding C·F back to X′.',
+      say: 'Such a B cannot make the signal grow across layers. C·F is added to give X′.',
       state: { unc: 0, ds: 1, fMix: 1, hot: 'out' },
     },
   ],

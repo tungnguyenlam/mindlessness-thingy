@@ -1,7 +1,7 @@
 ---
 title: DeepSeek-V3 tokenizer
 kind: system
-summary: The byte-level BPE tokenizer shared by DeepSeek-V3 and V3.2. A new 128K vocabulary with three-digit number chunks and punctuation fused with the line break after it.
+summary: The byte-level BPE tokenizer shared by DeepSeek-V3 and V3.2. It has a new 128K vocabulary, cuts numbers into runs of up to three digits, and can join punctuation to the line break after it.
 domains: [llm, tokenization]
 prerequisites: [byte-level-bpe]
 builds_on: []
@@ -12,7 +12,7 @@ status: draft
 updated: 2026-12-10
 ---
 
-[[deepseek-v3]] and [[deepseek-v3-2]] read text through the same tokenizer. It is a [[byte-level-bpe]] tokenizer with an extended 128K vocabulary, retrained from DeepSeek-V2's with the pre-tokenizer and training data changed for multilingual compression <Cite id="deepseek-v3-report" where="§4.1" />. This note shows how it splits text; the model notes link here.
+[[deepseek-v3]] and [[deepseek-v3-2]] read text through the same tokenizer. It is a [[byte-level-bpe]] tokenizer with an extended 128K vocabulary. DeepSeek retrained it with a new pre-tokenizer and new training data, so that text in many languages needs fewer tokens than with DeepSeek-V2's <Cite id="deepseek-v3-report" where="§4.1" />. This note shows how it splits text; the model notes link here.
 
 ## How it splits text
 
@@ -43,7 +43,7 @@ updated: 2026-12-10
 
 <TokenizerFlow tokenizer="deepseek-v3" />
 
-Try the Line breaks tab: `?\n` and `.\n` come out as single pieces, punctuation fused with the line break after it. That is the change the report calls out against DeepSeek-V2 <Cite id="deepseek-v3-report" where="§4.1" />. The Numbers tab shows the other visible rule: digits are cut into runs of at most three before any merge.
+Try the Line breaks tab: `?\n` and `.\n` come out as single pieces, punctuation fused with the line break after it. The report names this as a change from DeepSeek-V2 <Cite id="deepseek-v3-report" where="§4.1" />. The Numbers tab shows the other visible rule: digits are cut into runs of at most three before any merge.
 
 ## At a glance
 
@@ -62,9 +62,9 @@ Try the Line breaks tab: `?\n` and `.\n` come out as single pieces, punctuation 
   ]}
 />
 
-DeepSeek-V2 reused the 100K tokenizer of DeepSeek 67B <Cite id="deepseek-v2-report" where="§3.1.1" />. V3's is a new vocabulary, not an extension: about seven in ten V2 tokens survive, almost none at the same id. The report names two changes. The pre-tokenizer and training data target multilingual compression, and punctuation can now fuse with line breaks <Cite id="deepseek-v3-report" where="§4.1" />.
+DeepSeek-V2 reused the 100K tokenizer of DeepSeek 67B <Cite id="deepseek-v2-report" where="§3.1.1" />. V3's is a new vocabulary, not an extension of V2's. About seven in ten V2 tokens are still there, but almost none keeps its id. The report names two changes. The pre-tokenizer and training data aim at shorter encodings in many languages, and punctuation can now join with line breaks <Cite id="deepseek-v3-report" where="§4.1" />.
 
-That fusion has a cost. A few-shot prompt that ends without a final line break splits differently from the training text, which the report calls token boundary bias. DeepSeek's fix was to split a share of the fused tokens at random during training, so the model also sees the unfused forms <Cite id="deepseek-v3-report" where="§4.1" />.
+Joining them causes a problem. A few-shot prompt often ends without a final line break, so its last punctuation splits differently from the same text in training. The report calls this token boundary bias. DeepSeek's fix was to split some of the joined tokens at random during training, so the model also sees the separate forms <Cite id="deepseek-v3-report" where="§4.1" />.
 
 ## Ids and embedding rows
 

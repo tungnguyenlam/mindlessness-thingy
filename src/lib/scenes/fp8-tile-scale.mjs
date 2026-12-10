@@ -19,19 +19,19 @@ export default {
   viewBox: [460, 260],
   beats: [
     {
-      say: 'One global scale stretches to fit the outlier in Tile B, crushing normal channels in Tile A toward zero.',
+      say: 'With one global scale, the outlier in Tile B sets the scale, so values in Tile A round to zero.',
       state: { tileMode: 0, matStep: 0, promo: 0, hot: 'global' },
     },
     {
-      say: 'Per-tile scaling gives each 1 × N_c group its own scale, keeping Tile A crisp and isolating the outlier.',
+      say: 'Each 1 × N_c tile gets its own scale, so Tile A stays accurate despite the outlier.',
       state: { tileMode: 1, matStep: 0, promo: 0, hot: 'tile' },
     },
     {
-      say: 'During GEMM, each activation tile and N_c × N_c weight block dequantize locally with s_A · s_W.',
+      say: 'In the matrix multiply, each activation tile and weight block is rescaled by its own s_A · s_W.',
       state: { tileMode: 1, matStep: 1, promo: 0.3, hot: 'gemm' },
     },
     {
-      say: 'Partial sums are promoted to an FP32 accumulator every N_c elements to stop 14-bit rounding drift.',
+      say: 'Every N_c elements, partial sums move to FP32, so 14-bit rounding errors do not pile up.',
       state: { tileMode: 1, matStep: 1, promo: 1, hot: 'fp32' },
     },
   ],

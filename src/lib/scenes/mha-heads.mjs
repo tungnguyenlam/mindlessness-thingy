@@ -42,11 +42,11 @@ export default {
     return { weights, outs, y };
   },
   beats: [
-    { say: 'The last word, “mat”, asks a question. Its query is scored against the key of every word up to it.', state: { soft: 0, s1: 0, h2: 0, s2: 0, cat: 0, mix: 0 } },
+    { say: 'The query of the last word, “mat”, is scored against the key of every word up to it.', state: { soft: 0, s1: 0, h2: 0, s2: 0, cat: 0, mix: 0 } },
     { say: 'Softmax turns the scores into weights that are all positive and add up to 1.', state: { soft: 1, s1: 0, h2: 0, s2: 0, cat: 0, mix: 0 }, tween: 1200 },
-    { say: 'The head’s output is a weighted mix of the words’ values. A heavy weight passes more of its value.', state: { soft: 1, s1: 1, h2: 0, s2: 0, cat: 0, mix: 0 }, tween: 1800, linear: true, ms: 4000 },
+    { say: 'The head’s output is a weighted mix of the words’ values. A larger weight passes more.', state: { soft: 1, s1: 1, h2: 0, s2: 0, cat: 0, mix: 0 }, tween: 1800, linear: true, ms: 4000 },
     { say: 'Other heads have their own projections, so they weigh the same words differently.', state: { soft: 1, s1: 1, h2: 1, s2: 0, cat: 0, mix: 0 }, tween: 1000, ms: 4000 },
-    { say: 'Each head mixes its own values, so each output carries a different relationship.', state: { soft: 1, s1: 1, h2: 1, s2: 1, cat: 0, mix: 0 }, tween: 1800, linear: true },
+    { say: 'Each head mixes its own values, so each output can carry a different relationship.', state: { soft: 1, s1: 1, h2: 1, s2: 1, cat: 0, mix: 0 }, tween: 1800, linear: true },
     { say: 'The head outputs are laid side by side: n_h × d_h numbers for this one word.', state: { soft: 1, s1: 1, h2: 1, s2: 1, cat: 1, mix: 0 }, tween: 1400 },
     { say: 'W^O mixes them back to width d, the size of the word’s hidden state.', state: { soft: 1, s1: 1, h2: 1, s2: 1, cat: 1, mix: 1 }, tween: 1200, ms: 4200 },
   ],

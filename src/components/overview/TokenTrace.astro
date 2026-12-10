@@ -336,9 +336,9 @@ const STAGES = ['Tokens', 'Embedding', 'Which tokens', ...(head && head.nh && he
               .join('');
             rows.push(`<div class="tk-gl"><b>${a(mx.link, esc(mx.label))}</b><small>${mx.layers} layer${mx.layers > 1 ? 's' : ''}${mx.where ? ` (${mx.where})` : ''}</small></div>${cells}`);
             if (mx.reads === 'all') notes.push(`${esc(mx.label)} reads every earlier token and itself, ${t + 1} positions here, and never the tokens to its right.`);
-            if (mx.reads === 'topk') notes.push(`${esc(mx.label)} scores every earlier token with a cheap indexer and reads only the best ${fmt(mx.topk)}. This sample is shorter than that, so here it reads them all; the choice only bites in long contexts.`);
+            if (mx.reads === 'topk') notes.push(`${esc(mx.label)} scores every earlier token with a cheap indexer and reads only the best ${fmt(mx.topk)}. This sample is shorter than that, so here it reads them all. The choice only matters in long contexts.`);
             if (mx.reads === 'window') notes.push(`The ${esc(mx.label.toLowerCase())} reads only the last ${mx.k} positions, itself included, so a far-back token can only reach yours through the attention layers.`);
-            if (mx.reads === 'state') notes.push(`${esc(mx.label)} does not look at earlier tokens one by one: they were folded into a fixed-size state S, and your token reads S and then updates it.`);
+            if (mx.reads === 'state') notes.push(`${esc(mx.label)} does not look at earlier tokens one by one: they were all summarized into a fixed-size state S, and your token reads S and then updates it.`);
           }
           const ffnRow = (label: string, l: number, where: string | null) =>
             `<div class="tk-gl"><b>${label}</b><small>${l} layer${l > 1 ? 's' : ''}${where ? ` (${where})` : ''}</small></div>${toks.map((_, j) => (j > t ? '<span class="tk-c future"></span>' : j === t ? '<span class="tk-c self">self</span>' : '<span class="tk-c no"></span>')).join('')}`;
@@ -376,7 +376,7 @@ const STAGES = ['Tokens', 'Embedding', 'Which tokens', ...(head && head.nh && he
             tk.mul('ckv', mat('W^{UV}', P.dc, nh * P.dv, `d_{c} × n_{h}·${DV}`), { id: 'v', len: Lp(nh * P.dv), parts: solid, name: 'v', sym: `1 × n_{h}·${DV}`, size: one(nh * P.dv, `${nh} × ${P.dv}`) });
             tk.mul('h', mat('W^{KR}', cfg.d, P.dr, 'd × d_{h}^{R}'), { id: 'kr', len: Lp(P.dr), parts: rope, name: 'k^{R}', sym: '1 × d_{h}^{R}', size: one(P.dr), cached: true });
             tracks.push(tq, tk);
-            text = `Each matrix is drawn as tall as its input is long and as wide as its output, so you can read every projection as “this bar goes in down the left edge, that bar comes out below”. Queries and keys come in two parts: a large part with no position (q<sup>C</sup>, k<sup>C</sup>) and a small RoPE part rotated by the token’s position (q<sup>R</sup>, k<sup>R</sup>, hatched). Only the small latent c<sup>KV</sup>, ${fmt(P.dc)} numbers, and k<sup>R</sup>, ${fmt(P.dr)}, go into the ${a(cfg.links.kv, 'cache')}; k<sup>C</sup> and v are rebuilt from c<sup>KV</sup> when needed, which is the point of ${a(cfg.head.link, 'latent attention')}.`;
+            text = `Each matrix is drawn as tall as its input is long and as wide as its output, so you can read every projection as “this bar goes in down the left edge, that bar comes out below”. Queries and keys come in two parts: a large part with no position (q<sup>C</sup>, k<sup>C</sup>) and a small RoPE part rotated by the token’s position (q<sup>R</sup>, k<sup>R</sup>, hatched). Only the small latent c<sup>KV</sup>, ${fmt(P.dc)} numbers, and k<sup>R</sup>, ${fmt(P.dr)}, go into the ${a(cfg.links.kv, 'cache')}; k<sup>C</sup> and v are rebuilt from c<sup>KV</sup> when needed, which is the main idea of ${a(cfg.head.link, 'latent attention')}.`;
           } else {
             const kvh = P.kvh;
             const tr = new Track();
@@ -397,7 +397,7 @@ const STAGES = ['Tokens', 'Embedding', 'Which tokens', ...(head && head.nh && he
             ${figure(tracks, 'Query, key and value projections')}
             <p class="tk-read">One attention layer, position ${T1}. ${text}</p>
             <p class="tk-read">Every shape carries its size twice: in symbols after its name and in ${esc(cfg.title)}’s numbers under it, always rows × columns. A vector is one row, 1 × n. A matrix is input width × output width, and its row count is also written along its right edge.</p>
-            <p class="tk-read">Every bar here still has your token’s colour only: a projection mixes the numbers of one vector, never the tokens. Lengths are on a square-root scale, so read the sizes from the labels.</p>`;
+            <p class="tk-read">Every bar here still has your token’s colour only: a projection mixes the numbers of one vector, never different tokens. Lengths are on a square-root scale, so read the sizes from the labels.</p>`;
         },
         Heads: (toks, t) => {
           const c = colOf(toks, t);
@@ -448,7 +448,7 @@ const STAGES = ['Tokens', 'Embedding', 'Which tokens', ...(head && head.nh && he
           return `
             ${legend(P.latent ? ['heads', 'rope'] : ['heads'], c, c)}
             ${figure(tracks, 'Splitting into heads')}
-            <p class="tk-read">${text} Cutting a bar into heads moves no numbers: it only decides which numbers are compared with which in the next step.</p>`;
+            <p class="tk-read">${text} Cutting a bar into heads moves no numbers. It only decides which numbers are compared with which in the next step.</p>`;
         },
         Scores: (toks, t) => {
           const T1 = t + 1;
@@ -507,7 +507,7 @@ const STAGES = ['Tokens', 'Embedding', 'Which tokens', ...(head && head.nh && he
           return `
             ${legend(['vec', 'mix', 'weight', 'heads'], c, colOf(toks, Math.max(0, t - 1)))}
             ${figure([tr, seq], 'Joining heads and the residual add')}
-            <p class="tk-read">The ${nh} head outputs are joined end to end into one bar of ${fmt(nh * P.dv)}, each slice with its own blend. W<sup>O</sup> mixes the slices into ${fmt(cfg.d)} numbers, and the result is added to h<sub>${T1}</sub>, the bar your token came in with. The new h<sub>${T1}</sub> keeps a thick stripe of your token’s colour and gains stripes from the tokens it read: your token has been recoloured.</p>
+            <p class="tk-read">The ${nh} head outputs are joined end to end into one bar of ${fmt(nh * P.dv)}, each slice with its own blend. W<sup>O</sup> mixes the slices into ${fmt(cfg.d)} numbers, and the result is added to h<sub>${T1}</sub>, the bar your token came in with. The new h<sub>${T1}</sub> keeps a thick stripe of your token’s colour and gains stripes from the tokens it read. So your token now carries information from them.</p>
             <p class="tk-read">All tokens go through this at once (right). The first token can read only itself, so it keeps one colour; later tokens pick up more colours. After ${cfg.L} layers each bar holds a blend of everything before it. The proportions are made up ${EX}.</p>`;
         },
         Cache: (toks, t) => {

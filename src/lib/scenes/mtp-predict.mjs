@@ -22,9 +22,9 @@ export default {
   viewBox: [460, 300],
   beats: [
     { say: 'Next-token training: one head reads h_t, scores every word for t+1 and is graded by −log p(on).', state: { n: 1, spec: 0, ver: 0 } },
-    { say: 'MTP adds heads for t+2 and t+3 on the same h_t. Their losses are added, so each position teaches three answers.', state: { n: 3, spec: 0, ver: 0 }, tween: 1400, ms: 4800 },
+    { say: 'MTP adds heads for t+2 and t+3 on the same h_t. Their losses are added, so each position learns from three targets.', state: { n: 3, spec: 0, ver: 0 }, tween: 1400, ms: 4800 },
     { say: 'At inference each head’s top word is a draft: one trunk pass proposes three tokens.', state: { n: 3, spec: 1, ver: 0 }, tween: 1300, ms: 4200 },
-    { say: 'One more pass checks all drafts at once: on and the are kept, rug becomes mat. Three tokens in two passes.', state: { n: 3, spec: 1, ver: 1 }, tween: 1300, ms: 5200 },
+    { say: 'One more pass checks the drafts: “on” and “the” stay, “rug” becomes “mat”. 3 tokens, 2 passes.', state: { n: 3, spec: 1, ver: 1 }, tween: 1300, ms: 5200 },
   ],
   draw({ n, spec, ver }) {
     let o = '';

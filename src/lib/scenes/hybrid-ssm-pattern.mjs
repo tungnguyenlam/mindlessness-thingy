@@ -23,7 +23,7 @@ export default {
     { say: "Nemotron 3 Super's layers, in order, as its config lists them. M is Mamba-2, E is MoE, * is attention.", state: { m: 0, e: 0, a: 0, grow: 0 }, ms: 4400 },
     { say: `${COUNT.M} Mamba-2 layers mix tokens through a state of fixed size.`, state: { m: 1, e: 0, a: 0, grow: 0 } },
     { say: `${COUNT.E} MoE layers work on each token alone, so they keep nothing between steps.`, state: { m: 0, e: 1, a: 0, grow: 0 } },
-    { say: `Only ${COUNT['*']} layers are attention, spread through the stack as global anchors.`, state: { m: 0, e: 0, a: 1, grow: 0 } },
+    { say: `Only ${COUNT['*']} layers are attention, spread through the stack.`, state: { m: 0, e: 0, a: 1, grow: 0 } },
     { say: 'As the context grows, only those attention layers add entries to the cache. The Mamba-2 states stay the same size.', state: { m: 0, e: 0, a: 1, grow: 1 }, tween: 2600, ms: 5000 },
   ],
   draw(st) {

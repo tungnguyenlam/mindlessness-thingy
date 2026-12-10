@@ -1,7 +1,7 @@
 ---
 title: Qwen3.5 tokenizer
 kind: system
-summary: A new 248K byte-level BPE tokenizer for Qwen3.5 and the open Qwen3.6 and Qwen3.8 checkpoints. Words include combining marks, and the specials cover vision, tools and thinking.
+summary: A new 248K byte-level BPE tokenizer for Qwen3.5 and the open Qwen3.6 and Qwen3.8 checkpoints. Accent marks stay inside their words, and the special tokens cover vision, tools and thinking.
 domains: [llm, tokenization]
 prerequisites: [byte-level-bpe]
 builds_on: []
@@ -43,7 +43,7 @@ updated: 2026-12-10
 
 <TokenizerFlow tokenizer="qwen3-5" />
 
-NFC still runs first. The word split is the change against [[qwen3-tokenizer]]: a word is letters *and* combining marks (`[\p{L}\p{M}]+`), so a Vietnamese or accented character stays in the letter piece instead of breaking into a mark token <Cite id="qwen3-5-tokenizer" where="pre_tokenizer Split, branch 2" />. Digits are still one token each.
+Some accents are stored as separate Unicode characters, called combining marks. A rule that accepts only letters cuts a word apart at each of them. NFC still runs first, but unlike [[qwen3-tokenizer]], a word is now letters *and* combining marks (`[\p{L}\p{M}]+`). Accented words, as in Vietnamese, can therefore stay in one piece <Cite id="qwen3-5-tokenizer" where="pre_tokenizer Split, branch 2" />. Digits are still one token each.
 
 ## At a glance
 
@@ -53,7 +53,7 @@ NFC still runs first. The word split is the change against [[qwen3-tokenizer]]: 
 
 <TokenizerCompare tokenizers={["qwen3", "qwen3-5"]} caption="The same samples through Qwen3's 151K vocabulary and Qwen3.5's 248K vocabulary. Chinese, Japanese and Vietnamese usually need fewer tokens on the new table." />
 
-The specials move to ids 248,044–248,069 and pick up vision span tokens (`<|vision_start|>`, `<|image_pad|>`, `<|video_pad|>`) beside the ChatML, tool and think markers Qwen3 already had <Cite id="qwen3-5-tokenizer" where="tokenizer.json added_tokens" />. [[qwen3-8-2-4t-a95b]] is text-only, so those vision ids sit in the table unused.
+The special tokens move to ids 248,044–248,069. New vision tokens (`<|vision_start|>`, `<|image_pad|>`, `<|video_pad|>`) join the ChatML, tool and think markers that Qwen3 already had <Cite id="qwen3-5-tokenizer" where="tokenizer.json added_tokens" />. [[qwen3-8-2-4t-a95b]] is text-only, so those vision ids sit in the table unused.
 
 ## Ids and embedding rows
 

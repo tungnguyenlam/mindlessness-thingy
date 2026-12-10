@@ -1,7 +1,7 @@
 ---
 title: Hybrid conv-attention stacks
 kind: concept
-summary: Most token-mixing layers are gated short convolutions; a few grouped-query attention layers act as global anchors, so the KV cache grows with only those layers.
+summary: Most token-mixing layers are gated short convolutions. A few grouped-query attention layers read the whole context, so only those layers grow a KV cache.
 domains: [llm, attention, inference]
 prerequisites: [gated-short-conv, gqa, kv-cache]
 builds_on: []
@@ -9,24 +9,24 @@ contrasts_with: [hybrid-ssm-attention, mla]
 related: []
 sources: [lfm2-report, lfm2-5-350m-config, lfm2-5-350m-card, lfm2-5-2-6b-config]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-A full-attention stack pays for a [[kv-cache]] in every layer. Liquid's LFM2 search, run against on-device latency and peak memory, kept a simpler hybrid: most mixers are [[gated-short-conv]] blocks, plus a small number of [[gqa]] layers, and no extra state-space or linear-attention operator <Cite id="lfm2-report" where="§2.1" />. [[hybrid-ssm-attention]] answers the same cache problem by swapping in Mamba-2 instead of the convolution.
+In a stack that uses attention in every layer, every layer adds to the [[kv-cache]]. On a phone or laptop, that memory limits how long a prompt can be. Liquid searched for the LFM2 design by measuring latency and peak memory on devices. The result is a simple hybrid: most token-mixing layers (mixers) are [[gated-short-conv]] blocks, a few are [[gqa]] layers, and there is no extra state-space or linear-attention operator <Cite id="lfm2-report" where="§2.1" />. [[hybrid-ssm-attention]] solves the same cache problem with Mamba-2 layers instead of convolutions.
 
 <Scene
   name="hybrid-conv-flow"
   title="Mostly rolling-window conv layers, plus sparse attention anchors"
-  caption="Toy 8-mixer slice matching LFM2's 5:3 ratio (5 conv, 3 GQA anchors). Conv layers hold only the last k=3 tokens in a fixed buffer while GQA layers grow a KV cache with context T."
+  caption="Toy 8-mixer slice matching LFM2's 5:3 ratio (5 conv, 3 GQA anchors). Conv layers hold only the last k = 3 tokens in a fixed buffer. GQA layers grow a KV cache with the context length T."
 />
 
 ## The layout
 
-Each layer is a pre-norm residual block: a mixer, then a SwiGLU feed-forward. The mixer is either the gated convolution or grouped-query attention with RoPE and QK-Norm <Cite id="lfm2-report" where="§2.2" />.
+The two kinds of layer need to fit in one stack, so they share the same shape. Each layer is a pre-norm residual block: a mixer, then a SwiGLU feed-forward. The mixer is either the gated convolution or grouped-query attention with RoPE and QK-Norm <Cite id="lfm2-report" where="§2.2" />.
 
 <ArchDiagram
   title="One LFM2 layer: two mixer choices"
-  caption="Every layer has the same residual shape. Only the attention choice writes keys and values that grow with context. Convolution layers keep a short window instead."
+  caption="Every layer has the same residual structure. Only the attention mixer writes keys and values that grow with context. The convolution mixer keeps a short window instead."
   blocks={[
     { id: 'in', label: 'Hidden state', sub: 'T × d', role: 'activation', col: 1, row: 0 },
     { id: 'n1', label: 'RMSNorm', role: 'op', col: 1, row: 1 },
@@ -65,7 +65,7 @@ Each layer is a pre-norm residual block: a mixer, then a SwiGLU feed-forward. Th
   caption="The conv layer's reach is fixed by its kernel (k = 3 in LFM2), so it only ever keeps the last few inputs. The attention layer reads every earlier token, which is why only those layers grow a KV cache."
 />
 
-The released dense LFM2 sizes put 6 attention blocks in the 16-layer models and 8 in the 30-layer 2.6B <Cite id="lfm2-report" where="Table 1" />. LFM2.5 keeps that split. The 350M and 1.2B configs both list 10 `conv` layers and 6 `full_attention` layers, interleaved rather than grouped at one end of the stack <Cite id="lfm2-5-350m-config" where="layer_types" />.
+How few attention layers are enough? The released dense LFM2 models use 6 attention blocks in the 16-layer sizes and 8 in the 30-layer 2.6B <Cite id="lfm2-report" where="Table 1" />. LFM2.5 keeps that split. The 350M and 1.2B configs both list 10 `conv` layers and 6 `full_attention` layers. The attention layers are spread through the stack, not grouped at one end <Cite id="lfm2-5-350m-config" where="layer_types" />.
 
 Attention at those layers uses 8 key/value heads in every dense LFM2 size, with 16 query heads at 350M-class width and 32 at 1.2B/2.6B width <Cite id="lfm2-report" where="Table 1" />.
 
@@ -94,13 +94,15 @@ Attention at those layers uses 8 key/value heads in every dense LFM2 size, with 
   note="Defaults match LFM2.5-350M: 6 attention layers with 8 KV heads of dimension 64, 10 conv layers, hidden size 1024, conv_L_cache 3, BF16. The conv line uses conv_L_cache as the stored window; the report states kernel size 3 but not a separate cache formula. The last row is a counterfactual, not a real model."
 />
 
-The convolution line does not move with context length. At 32K tokens the 350M-class KV cache is already hundreds of megabytes; the conv windows stay tens of kilobytes. That is the on-device point of the design: long prompts stay affordable because only a handful of layers grow.
+The conv-window bar does not change with context length. At 32K tokens the KV cache of a 350M-class model is already hundreds of megabytes, while the conv windows stay at tens of kilobytes. Long prompts remain affordable on a device because only a few layers grow.
 
 LFM2.5 cards still quote a 32,768-token context for the 350M and 1.2B models even though `max_position_embeddings` is 128000 <Cite id="lfm2-5-350m-card" where="Context length" />. Treat the card figure as the supported length.
 
 ## How it compares
 
-[[mla]] keeps attention in every layer and shrinks what each token stores. [[hybrid-ssm-attention]] replaces most attention with a recurrent SSM. This hybrid replaces most attention with a kernel-3 convolution and keeps a few full GQA layers as the global path. LFM2's hardware-in-the-loop search found that adding SSM or linear-attention branches on top of this mix did not improve the quality–latency–memory frontier they measured on device <Cite id="lfm2-report" where="§2.1" />.
+There are other ways to shrink the cache. [[mla]] keeps attention in every layer and shrinks what each token stores. [[hybrid-ssm-attention]] replaces most attention with a recurrent state space model (SSM). This hybrid replaces most attention with a kernel-3 convolution and keeps a few GQA layers to read the whole context.
+
+Liquid also tried adding SSM or linear-attention branches to this mix. Their search, which measured candidates on real devices, found no better tradeoff between quality, latency and memory <Cite id="lfm2-report" where="§2.1" />.
 
 Models built this way include [[lfm2-5-350m]], [[lfm2-5-230m]], [[lfm2-5-1-2b-instruct]] and [[lfm2-5-2-6b-base]]. Across the family, only the attention layers count toward the cache:
 

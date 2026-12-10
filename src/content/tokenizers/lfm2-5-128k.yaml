@@ -11,7 +11,7 @@ normalizer: { v: none, source: lfm2-5-2-6b-tokenizer, where: "tokenizer.json nor
 digits: { v: runs of up to three digits, source: lfm2-5-2-6b-tokenizer, where: "pre_tokenizer Split \\p{N}{1,3}" }
 add_bos: { v: "no; the chat template writes it", source: lfm2-5-2-6b-tokenizer, where: "tokenizer.json post_processor (ByteLevel only); chat_template.jinja" }
 chat_format: { v: ChatML, source: lfm2-5-2-6b-tokenizer, where: "chat_template.jinja" }
-trained_for: { v: "non-Latin scripts: the LFM2 tokenizer doubled in place", source: lfm2-5-2-6b-blog, where: Training }
+trained_for: { v: "non-Latin scripts: the LFM2 tokenizer, extended to twice the size", source: lfm2-5-2-6b-blog, where: Training }
 pretokenizer:
   - { v: "English contractions split off", regex: "(?i:'s|'t|'re|'ve|'m|'ll|'d)", source: lfm2-5-2-6b-tokenizer, where: "pre_tokenizer Split, branch 1" }
   - { v: "A word: letters, with at most one space or symbol in front", regex: "[^\\r\\n\\p{L}\\p{N}]?\\p{L}+", source: lfm2-5-2-6b-tokenizer, where: "pre_tokenizer Split, branch 2" }

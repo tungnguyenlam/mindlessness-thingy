@@ -1,7 +1,7 @@
 ---
 title: DeepSeek-V3
 kind: system
-summary: DeepSeek's late-2024 MoE model, 671B parameters with 37B active per token. It keeps V2's attention and changes how experts are balanced, adds multi-token prediction, and trains in FP8.
+summary: DeepSeek's late-2024 MoE model, with 671B parameters and 37B active per token. It keeps V2's attention, balances experts without a large extra loss, adds multi-token prediction and trains in FP8.
 domains: [llm, moe, attention]
 prerequisites: [aux-loss-free-balancing, mtp, fp8-training]
 builds_on: [deepseek-v2]
@@ -12,7 +12,7 @@ status: draft
 updated: 2026-12-10
 ---
 
-DeepSeek-V3 is a scaled-up [[deepseek-v2]]. The attention design is the same [[mla]], and the feed-forward layers are still [[deepseek-moe]]. What changed is mostly about training a model this large cheaply and stably: how experts are kept evenly loaded, an extra training objective, and 8-bit arithmetic. This note covers those differences. For anything it reuses, follow the links.
+DeepSeek-V3 is a larger [[deepseek-v2]], with the same [[mla]] attention and [[deepseek-moe]] feed-forward layers. The new problem is training a model this large cheaply and stably. Three changes address it: balancing the experts in a new way, predicting one extra token during training, and doing the arithmetic in 8 bits. This note covers those differences.
 
 ## The whole model
 
@@ -43,9 +43,9 @@ The config lists `max_position_embeddings: 163840`, but the supported context is
 
 ### Balancing experts without a balancing loss
 
-An MoE router left alone tends to send most tokens to a few favourite experts. V2 fought this with three auxiliary losses that penalise imbalance. Those losses also pull the model away from its real objective, so a strong balancing loss costs quality.
+Without any correction, an MoE router tends to send most tokens to a few experts. V2 prevented this with three extra losses that penalise imbalance. Those losses also pull training away from the main objective, so a strong balancing loss lowers quality.
 
-V3 replaces them with [[aux-loss-free-balancing]]. Each expert gets a bias that is added to its routing score only when picking the top experts. After each training step, overloaded experts have their bias lowered and underloaded experts raised, by a fixed step $\gamma$. The bias never enters the gating weight itself, so it steers selection without distorting the output <Cite id="deepseek-v3-report" where="§2.1.2" />. A very small sequence-level balance loss remains as a safety net.
+V3 replaces them with [[aux-loss-free-balancing]]. Each expert gets a bias, which is added to its routing score only while choosing the top experts. After each training step, overloaded experts have their bias lowered and underloaded experts raised, by a fixed step $\gamma$. The bias never enters the gating weight itself, so it steers selection without distorting the output <Cite id="deepseek-v3-report" where="§2.1.2" />. A very small balance loss over each sequence remains as a backup.
 
 Two smaller routing changes come with it. Affinity scores use a sigmoid, normalised over the selected experts, where V2 used a softmax. And each token's experts are limited to at most 4 nodes of the cluster, to cap cross-node communication <Cite id="deepseek-v3-report" where="§2.1.2" />.
 
@@ -65,21 +65,21 @@ $\gamma$ is 0.001 for the first 14.3T training tokens and 0 for the last 500B, s
 
 V3 trains with [[mtp]]: alongside the normal next-token prediction, a small extra module predicts the token after that. It shares the embedding and output head with the main model and runs one extra transformer block. The extra loss is weighted 0.3 for the first 10T tokens and 0.1 afterwards <Cite id="deepseek-v3-report" where="§4.2" />.
 
-At inference the module can be dropped. Or it can draft the second token for speculative decoding: DeepSeek reports the draft is accepted 85–90% of the time, for about 1.8× more tokens per second <Cite id="deepseek-v3-report" where="§5.4.3" />.
+At inference the module can be removed. It can also stay and propose the second token for speculative decoding, where the main model checks the proposal. DeepSeek reports that 85–90% of these proposals are accepted, which gives about 1.8× more tokens per second <Cite id="deepseek-v3-report" where="§5.4.3" />.
 
 ### Training in FP8
 
-Most large matrix multiplies run in 8-bit floating point, using the E4M3 format throughout. 8-bit numbers have little range, so a single outlier would wreck a tensor-wide scale. V3 scales small pieces separately instead: activations in 1×128 tiles and weights in 128×128 blocks, with partial sums periodically promoted to FP32 <Cite id="deepseek-v3-report" where="§3.3" />. Details belong in [[fp8-training]].
+Most large matrix multiplies run in 8-bit floating point (FP8), in the E4M3 format. FP8 covers only a small range of values. With one scale for a whole tensor, a single very large value would make the small values lose precision. V3 therefore gives each small piece its own scale: 1×128 tiles for activations and 128×128 blocks for weights. It also moves partial sums to FP32 at regular intervals <Cite id="deepseek-v3-report" where="§3.3" />. [[fp8-training]] explains the details.
 
 ### No token dropping
 
-V2 dropped tokens that overflowed an expert's capacity during training. Because balancing works well enough, V3 drops none, in training or inference <Cite id="deepseek-v3-report" where="§2.1.2" />.
+During training, V2 dropped tokens sent to an expert that was already full. V3's balancing works well enough that it drops no tokens, in training or in inference <Cite id="deepseek-v3-report" where="§2.1.2" />.
 
 ## Tokenizer
 
 <Tokenizer model="deepseek-v3" />
 
-V3 shipped a new tokenizer rather than reusing V2's: a 128K byte-level BPE vocabulary whose pre-tokenizer fuses punctuation with line breaks and cuts numbers into three-digit runs <Cite id="deepseek-v3-report" where="§4.1" />. How it splits text, rule by rule, and what changed from V2 is in [[deepseek-v3-tokenizer]]; [[deepseek-v3-2]] uses it unchanged.
+V3 shipped a new tokenizer rather than reusing V2's: a 128K byte-level BPE vocabulary whose pre-tokenizer fuses punctuation with line breaks and cuts numbers into three-digit runs <Cite id="deepseek-v3-report" where="§4.1" />. [[deepseek-v3-tokenizer]] shows how it splits text and what changed from V2. [[deepseek-v3-2]] uses it unchanged.
 
 ## What came next
 

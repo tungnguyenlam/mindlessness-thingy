@@ -9,7 +9,7 @@ contrasts_with: []
 related: [rope, adaln, flowhoi, humanego]
 sources: [stablehand-paper, stablehand-repo, stablehand-enhanced-docs, stablehand-dit-hot3d-config, wilor-paper, depth-anything-3-paper, hot3d-paper, arctic-paper]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
 StableHand isn't a language model. It reads first-person (egocentric) video and outputs a 3D trajectory for both hands in world coordinates. Per-frame hand estimators fail exactly when the data is most useful: when a hand leaves the view or is hidden behind the object it is holding. StableHand fills those gaps from a learned prior of two-handed motion, so that large collections of human video can supervise robot learning <Cite id="stablehand-repo" where="README, Highlight" />.
@@ -56,7 +56,7 @@ A single trust score per frame would be too coarse. Wrist error is dominated by 
 
 During training, a score comes from the measured error $e$ through $q = \exp(-e/\sigma)$. The bandwidth $\sigma$ is set to the 80th-percentile error divided by $\ln 10$, so the worst 20% of frames score below 0.1. Frames with no detection score 0 <Cite id="stablehand-paper" where="Eqs. 1–3, §3.1" />.
 
-At test time there is no ground truth, so a small transformer, the quality network, predicts the error in millimetres from the world-frame observation, a detection flag and the camera pose. It is deliberately not shown WiLoR's visual features, which let it learn a dataset-specific shortcut. It is trained on about 10M frames from 8 egocentric datasets, with an extra Wasserstein loss that keeps its predictions from collapsing toward the mean <Cite id="stablehand-paper" where="§3.2, Eqs. 5–7" />.
+At test time there is no ground truth, so a small transformer, the quality network, predicts the error in millimetres from the world-frame observation, a detection flag and the camera pose. It is deliberately not shown WiLoR's visual features, because with them it learned a shortcut that only works on a particular dataset. It is trained on about 10M frames from 8 egocentric datasets, with an extra Wasserstein loss that keeps its predictions from collapsing toward the mean <Cite id="stablehand-paper" where="§3.2, Eqs. 5–7" />.
 
 ## Quality-aware flow matching
 
@@ -94,7 +94,9 @@ Sampling uses the same idea. Instead of starting every coordinate from pure nois
 
 <ModelDiagram model="stablehand" caption="One of the 8 DiT blocks, generated from the model data. The norms are AdaLN, so the flow time and the quality scores set their scale and shift." />
 
-The [[dit]] gets four tokens per frame (left wrist, left fingers, right wrist, right fingers) and runs temporal self-attention with [[rope]] over all $4T$ tokens. Cross-attention brings in the scene token, camera pose and per-hand observations. The quality scores enter through [[adaln]]: each token's modulation comes from $\text{MLP}_\tau(\tau) + \text{MLP}_q(\tilde q_t)$, so wrist and finger tokens are updated at different strengths <Cite id="stablehand-paper" where="§3.3" />. There is no classifier-free guidance.
+The denoiser must fill in uncertain parts using the other parts and the other frames, while leaving trusted parts alone. The [[dit]] gets four tokens per frame (left wrist, left fingers, right wrist, right fingers) and runs temporal self-attention with [[rope]] over all $4T$ tokens. Cross-attention brings in the scene token, camera pose and per-hand observations. The quality scores enter through [[adaln]]: each token's modulation comes from $\text{MLP}_\tau(\tau) + \text{MLP}_q(\tilde q_t)$, so wrist and finger tokens are updated at different strengths <Cite id="stablehand-paper" where="§3.3" />. There is no classifier-free guidance.
+
+The ablation below changes one design choice at a time. The largest losses come from using one token per frame and from a yes-or-no detection mask. This suggests that both the split into parts and a graded quality score matter.
 
 <Spec
   title="What each piece is worth (HOT3D, W-MPJPE in mm, lower is better)"
@@ -153,6 +155,6 @@ The enhanced model reports 45.19 mm on HOT3D and 92.52 mm on ARCTIC <Cite id="st
 
 ## Where it sits on the map
 
-StableHand shares the low-level machinery with the language-model notes: the [[transformer-block]], [[rope]] for positions, and attention. It uses it differently: a language model generates one token at a time and keeps a [[kv-cache]], whereas StableHand refines a whole 150-frame clip at once over 20 integration steps, leaving nothing to cache between steps.
+StableHand shares the low-level machinery with the language-model notes: the [[transformer-block]], [[rope]] for positions, and attention. It uses them differently: a language model generates one token at a time and keeps a [[kv-cache]], whereas StableHand refines a whole 150-frame clip at once over 20 integration steps, leaving nothing to cache between steps.
 
 Its own branch of the map runs through [[flow-matching]], [[dit]] and [[adaln]] for generation, and [[mano]] for the hands. [[flowhoi]] reuses the same 8-block `AXD` DiT layout to synthesize bimanual hand and 6D object trajectories from a single initial frame, a language prompt, and a 3DGS scene.

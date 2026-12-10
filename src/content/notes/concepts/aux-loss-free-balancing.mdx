@@ -9,10 +9,10 @@ contrasts_with: []
 related: []
 sources: [loss-free-balancing-paper, deepseek-v3-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-A [[moe]] router left to itself converges to sending most tokens to the same few favourite experts: those experts train faster and get picked even more. The usual fix is an auxiliary loss that penalises imbalance, but it adds gradients that pull against the language-modeling objective — a strong coefficient holds the load flat and costs quality, a weak one lets routing collapse <Cite id="loss-free-balancing-paper" where="§2.2" />. This design balances the load without adding anything to the loss.
+Without a correction, a [[moe]] router tends to send most tokens to the same few experts. Those experts get more training, so they are picked even more. The usual fix is an auxiliary loss that penalises imbalance, but its gradients work against the language-modeling objective. A strong loss coefficient keeps the load even but hurts quality, and a weak one lets most tokens go to a few experts <Cite id="loss-free-balancing-paper" where="§2.2" />. Auxiliary-loss-free balancing evens out the load without adding anything to the loss.
 
 ## The idea in one picture
 
@@ -49,7 +49,7 @@ Selection and weighting use two different scores, and that split is the whole id
 
 ## How it works
 
-The biased score decides which experts run. The plain affinity decides how much each one counts:
+The biased score decides which experts run. The plain affinity decides how much each one counts. Each token selects $K_r$ routed experts:
 
 $$
 g_{i,t} =
@@ -59,7 +59,7 @@ s_{i,t} & \text{if } s_{i,t} + b_i \text{ is among the top } K_r \text{ of } \{ 
 \end{cases}
 $$
 
-$s_{i,t}$ is the affinity between token $t$ and expert $i$, $b_i$ is expert $i$'s stored bias, and $g_{i,t}$ is the weight that multiplies the expert's output <Cite id="loss-free-balancing-paper" where="§3, Eq. (3)" />. The bias never enters $g_{i,t}$, so it steers selection and no gradient flows through it <Cite id="loss-free-balancing-paper" where="§3" />.
+$s_{i,t}$ is the affinity between token $t$ and expert $i$, $b_i$ is expert $i$'s stored bias, and $g_{i,t}$ is the weight that multiplies the expert's output <Cite id="loss-free-balancing-paper" where="§3, Eq. (3)" />. The bias never enters $g_{i,t}$, so it only affects selection and no gradient flows through it <Cite id="loss-free-balancing-paper" where="§3" />.
 
 ## Updating the bias
 
@@ -88,7 +88,7 @@ $c_i$ is the number of tokens expert $i$ received and $\bar{c}$ the average acro
 
 ## Does the load actually hold
 
-The paper trains 1B- and 3B-parameter models and reports validation perplexity next to MaxVio, the most overloaded expert's excess above a perfectly balanced load <Cite id="loss-free-balancing-paper" where="§4.1, Table 2" />. Balance improves by an order of magnitude while perplexity improves slightly, which is the trade the auxiliary loss could not escape.
+The paper trains 1B- and 3B-parameter models and reports validation perplexity next to MaxVio, the most overloaded expert's excess above a perfectly balanced load <Cite id="loss-free-balancing-paper" where="§4.1, Table 2" />. MaxVio drops by more than ten times and perplexity also improves slightly, so balance no longer costs quality here.
 
 <Spec
   title="Auxiliary loss vs loss-free balancing"
@@ -102,7 +102,7 @@ The paper trains 1B- and 3B-parameter models and reports validation perplexity n
 
 ## What it costs
 
-The gain replaces a loss coefficient with a step size that has to be tuned. Too small and the biases converge slowly, so the load stays uneven early in training; too large and the biases fluctuate late in training and balance degrades again. The paper's sweep settles on $10^{-3}$ between $10^{-4}$ and $10^{-2}$ <Cite id="loss-free-balancing-paper" where="§4.3" />. DeepSeek-V3 also runs the step down to zero at the end, freezing the routing, and still keeps a small loss:
+The method replaces the loss coefficient with a step size $\gamma$, which also has to be tuned. If $\gamma$ is too small, the biases adjust slowly, so the load stays uneven early in training. If it is too large, the biases fluctuate late in training and balance gets worse again. The paper's sweep settles on $10^{-3}$ between $10^{-4}$ and $10^{-2}$ <Cite id="loss-free-balancing-paper" where="§4.3" />. DeepSeek-V3 also lowers the step to zero near the end of training, which freezes the biases. It also keeps a small balance loss within each sequence:
 
 <Spec
   title="DeepSeek-V3 balancing settings"
@@ -114,5 +114,5 @@ The gain replaces a loss coefficient with a step size that has to be tuned. Too 
 />
 
 <Callout type="pitfall">
-Pinning the load exactly instead — every expert gets the same number of tokens — means an earlier token's experts depend on later tokens in the sequence. The paper calls that future-token leakage and estimates it at over 50 bits per token for a 9-layer, 16-expert, top-2 model <Cite id="loss-free-balancing-paper" where="§5.2, Appendix D.1" />. A bias on the scores keeps routing causal.
+Why not force every expert to get exactly the same number of tokens? Then the experts chosen for an earlier token would depend on later tokens in the sequence. The paper calls this future-token leakage and estimates it at over 50 bits per token for a 9-layer, 16-expert, top-2 model <Cite id="loss-free-balancing-paper" where="§5.2, Appendix D.1" />. A bias taken from earlier batches avoids this.
 </Callout>

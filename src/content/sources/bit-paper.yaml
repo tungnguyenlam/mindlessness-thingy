@@ -4,4 +4,4 @@ authors: Alexander Kolesnikov, Lucas Beyer, Xiaohua Zhai, Joan Puigcerver, Jessi
 year: 2020
 url: https://arxiv.org/abs/1912.11370
 type: paper
-notes: "§2.1 and §3.3 replace Batch Normalization with Group Normalization and Weight Standardization in all BiT ResNet-V2 backbones so large-scale pre-training and small-batch downstream transfer use batch-independent statistics."
+notes: "§2.1 and §3.3 replace Batch Normalization with Group Normalization and Weight Standardization in all BiT ResNet-V2 backbones. The statistics then do not depend on the batch, which helps both large-scale pre-training and transfer with small batches."

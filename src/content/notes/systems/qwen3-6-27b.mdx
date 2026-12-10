@@ -9,10 +9,10 @@ contrasts_with: [qwen3-5-397b-a17b]
 related: [qwen3-5-tokenizer, qwen3-8-2-4t-a95b, mtp]
 sources: [qwen3-6-27b-card, qwen3-6-27b-config, qwen3-6-blog, qwen3-5-modeling, qwen3-5-tokenizer]
 status: draft
-updated: 2026-11-19
+updated: 2026-12-10
 ---
 
-Qwen3.6-27B is a dense hybrid on the same mixer recipe as [[qwen3-5-397b-a17b]], without the MoE. Sixty-four layers repeat three [[gated-deltanet]] blocks then one gated [[gqa]] block, each with a SwiGLU feed-forward <Cite id="qwen3-6-27b-card" where="Hidden Layout" />. The blog's emphasis is coding agents and keeping a think span across turns; the architecture is the Qwen3.5 dense stack at 27B <Cite id="qwen3-6-blog" />.
+A long coding session fills a long context, and a [[kv-cache]] in every layer then takes much memory. Qwen3.6-27B reuses the answer of [[qwen3-5-397b-a17b]] at 27B. Its 64 layers repeat three [[gated-deltanet]] blocks and then one gated [[gqa]] block <Cite id="qwen3-6-27b-card" where="Hidden Layout" />. Each block has a dense SwiGLU feed-forward instead of MoE. The blog focuses on coding agents and on keeping the model's thinking across turns <Cite id="qwen3-6-blog" />.
 
 ## The whole model
 
@@ -44,7 +44,7 @@ Qwen3.6-27B is a dense hybrid on the same mixer recipe as [[qwen3-5-397b-a17b]],
   ]}
 />
 
-The 3-then-1 layout is unchanged: 48 linear-attention layers and 16 full-attention layers (`full_attention_interval: 4`) <Cite id="qwen3-6-27b-config" where="text_config.layer_types" />. What this size drops is the expert pool, so every token pays for the whole feed-forward. Attention still uses QK-Norm, an output gate, and 25% partial M-RoPE, as in Qwen3.5 <Cite id="qwen3-5-modeling" where="Qwen3_5Attention" /> <Cite id="qwen3-6-27b-config" where="text_config.attn_output_gate, rope_parameters" />. [[mtp]] is trained with one extra block.
+The 3-then-1 layout is unchanged, with 48 DeltaNet (linear-attention) layers and 16 full-attention layers (`full_attention_interval: 4`) <Cite id="qwen3-6-27b-config" where="text_config.layer_types" />. Without experts, every token runs the whole feed-forward. As in Qwen3.5, attention uses QK-Norm, an output gate, and M-RoPE on 25% of each head <Cite id="qwen3-5-modeling" where="Qwen3_5Attention" /> <Cite id="qwen3-6-27b-config" where="text_config.attn_output_gate, rope_parameters" />. [[mtp]] is trained with one extra block.
 
 ### What the hybrid keeps per sequence
 
@@ -74,7 +74,7 @@ At short contexts the fixed state is the bigger part. It stops mattering as T gr
 
 </Words>
 
-The checkpoint is also a vision-language model: a 27-layer ViT of width 1,152, the same tower shape as Qwen3.5, projects into hidden size 5,120 <Cite id="qwen3-6-27b-config" where="vision_config" />. Native context is 262,144 tokens, extensible to 1,010,000 <Cite id="qwen3-6-27b-card" where="Context Length" />.
+The model also reads images. A 27-layer ViT of width 1,152, shaped like the one in Qwen3.5, sends its features into the hidden size of 5,120 <Cite id="qwen3-6-27b-config" where="vision_config" />. Native context is 262,144 tokens, extensible to 1,010,000 <Cite id="qwen3-6-27b-card" where="Context Length" />.
 
 ## What it reuses
 
@@ -86,4 +86,4 @@ The checkpoint is also a vision-language model: a 27-layer ViT of width 1,152, t
 
 <Tokenizer model="qwen3-6-27b" />
 
-Shared with Qwen3.5. The split rules are in [[qwen3-5-tokenizer]].
+The tokenizer is shared with Qwen3.5. [[qwen3-5-tokenizer]] shows how it splits text.

@@ -1,7 +1,7 @@
 ---
 title: AudioLLM (LFM2.5-230M)
 kind: system
-summary: "Encoder-free speech recognition on LFM2.5-230M: strided log-mel convolutions, scale-matched embeddings, implicit conv encoding with layer-2 affinity token merging, and LFM3 tokenizer grafting."
+summary: "Speech recognition without a speech encoder: a small convolution front-end feeds spectrogram frames straight into LFM2.5-230M, with similar frames merged early and a new tokenizer for Vietnamese."
 domains: [llm, audio, speech, multimodal, efficiency]
 prerequisites: [hybrid-conv-attention, gated-short-conv, gqa, kv-cache, byte-level-bpe]
 builds_on: [lfm2-5-230m]
@@ -9,51 +9,64 @@ contrasts_with: [lfm2-5-350m, lfm2-5-2-6b-base]
 related: [rope, layer-norm, lfm2-tokenizer]
 sources: [audiollm-repo, mel-llm-paper, affinity-pooling-paper, implicit-encoders-paper, atome-paper, lfm2-5-230m-config]
 status: draft
-updated: 2026-11-10
+updated: 2026-12-10
 ---
 
-Most speech-enabled language models bolt a 300M to 600M pretrained acoustic encoder onto an LLM, making the front-end larger than a compact edge backbone. **AudioLLM** drops the external speech encoder altogether and teaches [[lfm2-5-230m|LFM2.5-230M-Base]] to read 80-bin HTK log-mel spectrograms through a 6.95M-parameter strided convolutional projector and 15.53M LoRA weights <Cite id="audiollm-repo" where="README.md, audiollm/model.py" />. Reaching $11.87\%$ word error rate (WER) on LibriSpeech `test-clean` required solving four alignment bottlenecks: embedding norm mismatch, LoRA gradient starvation, acoustic frame redundancy inside the [[hybrid-conv-attention]] stack, and [[byte-level-bpe]] fertility explosion on non-English scripts <Cite id="audiollm-repo" where="WORKLOG.md" />.
+Most speech language models add a pretrained speech encoder of 300M to 600M parameters, which is larger than a small on-device LLM. **AudioLLM** has no speech encoder. It teaches [[lfm2-5-230m|LFM2.5-230M-Base]] to read [[audio-processing|log-mel spectrograms]] directly <Cite id="audiollm-repo" where="README.md, audiollm/model.py" />. It reaches $11.87\%$ word error rate on LibriSpeech `test-clean`. Four ideas make this work <Cite id="audiollm-repo" where="WORKLOG.md" />:
+
+1. Small convolutions turn frames into vectors of the same size as word embeddings.
+2. The new layers keep their own gradient budget, so they actually learn.
+3. The backbone's early layers smooth the audio, then similar neighbours are merged.
+4. A better tokenizer shortens text in languages such as Vietnamese.
 
 <ModelOverview model="audiollm" />
 
 <Words>
 
-The pipeline converts a 16 kHz mono waveform into 100 Hz log-mel frames, downsamples them $8\times$ into 12.5 Hz embeddings of width $d = 1{,}024$, and prepends them to the text prompt `"Transcription:"` inside the frozen [[lfm2-5-230m]] backbone <Cite id="audiollm-repo" where="audiollm/features.py, audiollm/model.py" />. Only the convolutional projector ($6.95\text{M}$ parameters) and rank-$64$ LoRA adapters ($15.53\text{M}$ parameters across all linear projections) are updated during training, leaving $22.49\text{M}$ trainable parameters out of $252.56\text{M}$ total ($8.9\%$) <Cite id="audiollm-repo" where="audiollm/backbone.py, WORKLOG.md" />.
+The input is 16 kHz mono audio. It becomes 80-bin HTK log-mel frames at 100 Hz, that is, 100 columns of 80 loudness values per second. The projector shrinks these $8\times$ into embeddings at 12.5 Hz with the backbone's width, $d = 1{,}024$. They are placed in front of the text prompt `"Transcription:"`, and the model continues with the transcript <Cite id="audiollm-repo" where="audiollm/features.py, audiollm/model.py" />.
 
-During training, cross-entropy loss is evaluated only on the transcript and end-of-sequence tokens (`labels = -100` on the prefix), and the vocabulary head `lm_head` is sliced to run exclusively on target positions so the $[B, T_a, V]$ audio logit tensor is never materialized <Cite id="audiollm-repo" where="audiollm/model.py" />.
+The backbone's own weights stay frozen. Training updates only the convolutional projector ($6.95\text{M}$ parameters) and LoRA adapters ($15.53\text{M}$ parameters). LoRA adds a small low-rank correction, here of rank $64$, to every linear layer. In total, $22.49\text{M}$ of $252.56\text{M}$ parameters are trainable ($8.9\%$) <Cite id="audiollm-repo" where="audiollm/backbone.py, WORKLOG.md" />.
+
+The loss counts only the transcript and the end-of-sequence token (the prefix gets `labels = -100`). The output head `lm_head` also runs only on those target positions. This avoids building a logit tensor of shape $[B, T_a, V]$ over the audio, where $B$ is the batch size, $T_a$ the number of audio tokens and $V$ the vocabulary size <Cite id="audiollm-repo" where="audiollm/model.py" />.
 
 </Words>
 
 ## Strided log-mel projection and scale-matching initialization
 
-Feeding raw spectrograms into a decoder-only LLM fails when consecutive frames are flattened into a single linear layer (`STACK = 16`, 160 ms per token) or initialized with standard PyTorch weights <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />. Following Mel-LLM <Cite id="mel-llm-paper" where="§2" />, AudioLLM replaces flat frame stacking with $S = \log_2(K)$ stages of strided temporal convolution followed by a two-layer MLP and embedding-scale initialization (`match_emb`) <Cite id="audiollm-repo" where="audiollm/projectors/conv.py, audiollm/projectors/base.py" />.
+The LLM expects a sequence of embeddings, not spectrogram frames. The simple answer, joining $16$ frames (160 ms) and passing them through one linear layer (`STACK = 16`), failed. So did standard PyTorch weight initialization <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />. AudioLLM follows Mel-LLM <Cite id="mel-llm-paper" where="§2" /> instead. It halves the frame rate in $S = \log_2(K)$ convolution stages, where $K$ is the total downsampling factor. A two-layer MLP follows, with a special initialization called `match_emb` <Cite id="audiollm-repo" where="audiollm/projectors/conv.py, audiollm/projectors/base.py" />.
 
 <Scene
   name="audiollm-align"
   caption="From 100 Hz log-mel frames to layer-2 merged tokens: 15-frame strided convolutions, embedding norm matching (0.83 vs 0.89), implicit conv smoothing across layers 0–1, and affinity pooling before the 6 GQA layers."
 />
 
-<Words>
+<Stepper title="From sound to audio tokens">
+  <Step title="Measure the frequencies">
+    A short-time Fourier transform measures which frequencies are present in each 25 ms window, and the window moves 10 ms at a time (400 points, 201 frequency bins). These are grouped into $F_m = 80$ mel bands and compressed with $\log(\text{mel} + 10^{-6})$. Each band is then shifted and scaled to a standard mean and variance (MVN), using statistics from $2{,}000$ training utterances <Cite id="audiollm-repo" where="audiollm/config.py, audiollm/features.py" />.
+  </Step>
+  <Step title="Shrink in time">
+    With $K = 8$, the `ConvAudioProjector` makes one token every 80 ms. It has three convolution stages with stride 2 and kernel 3 ($80 \to 512 \to 1{,}024 \to 1{,}024$ channels, GELU). Each token sees $2K - 1 = 15$ frames, or 150 ms. Neighbouring tokens therefore overlap by 70 ms, so a change from one sound to the next is never cut at a hard boundary <Cite id="audiollm-repo" where="audiollm/projectors/conv.py" />.
 
-The acoustic front-end computes a 400-point short-time Fourier transform (25 ms Hann window, 10 ms hop, 201 bins) and projects magnitudes onto $F_m = 80$ triangular HTK mel filters with log compression $\log(\text{mel} + 10^{-6})$ and global per-bin mean-variance normalization (MVN) estimated over $2{,}000$ training utterances <Cite id="audiollm-repo" where="audiollm/config.py, audiollm/features.py" />. At downsampling factor $K = 8$ (12.5 Hz, 80 ms stride), `ConvAudioProjector` runs three stride-2, kernel-3 convolutional stages ($80 \to 512 \to 1{,}024 \to 1{,}024$, GELU) whose receptive field spans $2K - 1 = 15$ mel frames (150 ms), overlapping adjacent tokens by 70 ms so phoneme transitions are never split across hard block boundaries <Cite id="audiollm-repo" where="audiollm/projectors/conv.py" />.
+    One practical detail: on AMD GPUs, the convolution library (ROCm MIOpen) recompiles for each new input length, which stalled training for over 8 seconds per step. So each convolution is written as padding, `unfold` and `nn.Linear(3 * C_in, C_out)`. It is then an ordinary matrix multiplication (hipBLAS) <Cite id="audiollm-repo" where="audiollm/projectors/conv.py, WORKLOG.md" />.
+  </Step>
+  <Step title="Match the scale of word embeddings">
+    With standard Kaiming initialization, each audio vector $a$ has length $\|a\|_2 \approx 18.5$ (standard deviation $0.58$ per number). A word embedding $e$ of [[lfm2-5-230m]] has length $\|e\|_2 \approx 0.89$ (standard deviation $\sigma_{\text{emb}} = 0.028$). So the audio starts about $20\times$ larger than anything the backbone has seen <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />. `match_emb` fixes this by drawing the projector's output matrix from a narrower distribution, where $d_{\text{in}}$ is the layer's input width and $b_{\text{out}}$ its bias:
 
-To prevent AMD ROCm MIOpen from stalling for over 8 seconds per step when compiling dynamic-length 1D convolutions, each strided convolution is implemented via `F.pad` + tensor `unfold` followed by `nn.Linear(3 * C_in, C_out)`, routing every layer through hipBLAS matrix multiplication <Cite id="audiollm-repo" where="audiollm/projectors/conv.py, WORKLOG.md" />.
+    $$W_{\text{out}} \sim \mathcal{N}\!\left(0,\; \frac{\sigma_{\text{emb}}^2}{d_{\text{in}}}\right), \qquad b_{\text{out}} = 0$$
 
-Standard Kaiming initialization on unit-variance MVN inputs produces audio vectors with per-dimension standard deviation $0.58$ and row norm $\|a\|_2 \approx 18.5$, which is $20\times$ larger than [[lfm2-5-230m]] token embeddings ($\sigma_{\text{emb}} = 0.028$, $\|e\|_2 \approx 0.89$) <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />. The `match_emb` initializer sets the projector's output matrix to:
+    Audio tokens then start at $\|a\|_2 \approx 0.83$, close to word embeddings. This is the scale that the frozen backbone and its [[layer-norm|RMSNorm]] layers were trained on <Cite id="audiollm-repo" where="audiollm/projectors/base.py" />.
+  </Step>
+</Stepper>
 
-$$W_{\text{out}} \sim \mathcal{N}\!\left(0,\; \frac{\sigma_{\text{emb}}^2}{d_{\text{in}}}\right), \qquad b_{\text{out}} = 0$$
+## Making the model use the audio
 
-This brings step-0 audio tokens to $\|a\|_2 \approx 0.83$, matching the native residual stream scale of [[layer-norm|RMSNorm]] inside the frozen backbone <Cite id="audiollm-repo" where="audiollm/projectors/base.py" />.
+The quality measure is word error rate (WER): the number of wrong, missing and extra words divided by the true word count. It can exceed $100\%$. Even with matched scale, early runs with a linear projector stalled at $112\text{–}125\%$ WER (validation loss $3.45\text{–}3.61$). Shuffling the audio tokens in time did not change the error at all (`wer == wer_shuffle`) <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />.
 
-</Words>
-
-## Breaking the 120% WER text-prior regime
-
-Even with scale-matched embeddings, early linear-projector runs plateaued at validation loss $3.45\text{–}3.61$ and $112\text{–}125\%$ WER, producing identical error rates when audio tokens were randomly shuffled across time (`wer == wer_shuffle`) <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />. The backbone ignored the acoustic prefix and functioned as an unconditional text language model, while unguarded greedy decoding occasionally fell into repetition loops that inflated single-utterance WER past $2{,}000\%$ <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />.
+So the backbone was ignoring the audio and writing text on its own. Its greedy decoding also sometimes repeated a phrase in a loop, which pushed the WER of a single utterance past $2{,}000\%$ <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />.
 
 <ArchDiagram
   title="Prefix-conditioned training and separate gradient clipping (symbols)"
-  caption="Audio frames pass through the unfolded conv pyramid and scale-matched MLP into the shared residual stream. Loss is computed only on target text positions, and gradients are clipped independently for LoRA and the projector so text-prior updates cannot starve acoustic alignment."
+  caption="Audio goes through the convolutions and MLP, then joins the text in one sequence. The loss covers only the target text. Follow the dashed lines: the projector and LoRA gradients are clipped separately."
   blocks={[
     { id: 'mel', label: 'Log-mel + MVN', sub: 'T_m × F_m', role: 'activation', col: 0, row: 0 },
     { id: 'conv', label: 'Unfolded conv stack', sub: 'F_m → d_p → d', role: 'weight', col: 0, row: 1 },
@@ -81,9 +94,17 @@ Even with scale-matched embeddings, early linear-projector runs plateaued at val
 
 <Words>
 
-Per-component gradient telemetry in `audiollm/trainer.py` exposed why shared gradient clipping stalled learning: early in training, LoRA parameter gradients averaged $\|\nabla_{\text{lora}}\|_2 \approx 2.2$ while projector gradients averaged $\|\nabla_{\text{proj}}\|_2 \approx 0.18$ <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md, audiollm/trainer.py" />. Clipping the combined parameter vector to norm $1.0$ scaled the projector step down by more than $10\times$, allowing LoRA to rapidly fit the corpus text distribution before the projector moved.
+The cause was gradient clipping, which shrinks a gradient whose norm (length) is above a limit. Early in training, the LoRA gradient was much larger than the projector gradient: $\|\nabla_{\text{lora}}\|_2 \approx 2.2$ against $\|\nabla_{\text{proj}}\|_2 \approx 0.18$ <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md, audiollm/trainer.py" />. The trainer clipped both together to norm $1.0$, which scaled the projector step down by more than $10\times$. LoRA therefore learned what the transcripts usually look like before the projector learned to carry sound.
 
-Clipping $\|\nabla_{\text{proj}}\|_2 \le 1.0$ and $\|\nabla_{\text{lora}}\|_2 \le 1.0$ separately (with learning rates $\eta_{\text{proj}} = 10^{-3}$ and $\eta_{\text{lora}} = 3 \times 10^{-4}$), switching to `ConvAudioProjector` at `STACK = 8`, and training beyond $3{,}000$ steps triggered a sharp phase transition where $\|\nabla_{\text{proj}}\|_2$ jumped $5\times$ (from $0.26$ to $1.3\text{–}2.3$) and validation loss dropped from $3.35$ to $2.03$ <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />. At inference, capping generated tokens at $\min(256, \lceil 6.0 \cdot \text{sec} \rceil + 10)$ and blocking repeated 4-grams (`no_repeat_ngram_size = 4`) cut 9-set mean WER on the initial 544-hour checkpoint from $121.7\%$ to $95.3\%$ without retraining <Cite id="audiollm-repo" where="audiollm/model.py, docs/worklog_archive/2026-10.md" />.
+Three changes fixed this together:
+
+- clipping each of the two gradients to $1.0$ on its own, with learning rates $\eta_{\text{proj}} = 10^{-3}$ and $\eta_{\text{lora}} = 3 \times 10^{-4}$
+- switching to the `ConvAudioProjector` at `STACK = 8` (the same as $K = 8$)
+- training beyond $3{,}000$ steps
+
+Then training changed sharply. The projector gradient grew $5\times$ (from $0.26$ to $1.3\text{–}2.3$), and validation loss fell from $3.35$ to $2.03$ <Cite id="audiollm-repo" where="docs/worklog_archive/2026-10.md" />.
+
+The repetition loops are fixed at inference, without retraining. Output is capped at $\min(256, \lceil 6.0 \cdot \text{sec} \rceil + 10)$ tokens, where sec is the audio length in seconds, and no sequence of 4 tokens may repeat (`no_repeat_ngram_size = 4`). On the first 544-hour checkpoint, this cut the mean WER over 9 test sets from $121.7\%$ to $95.3\%$ <Cite id="audiollm-repo" where="audiollm/model.py, docs/worklog_archive/2026-10.md" />.
 
 </Words>
 
@@ -151,22 +172,26 @@ Clipping $\|\nabla_{\text{proj}}\|_2 \le 1.0$ and $\|\nabla_{\text{lora}}\|_2 \l
 
 ## Implicit acoustic encoding and layer-2 affinity token merging
 
-In encoder-free multimodal models, early decoder blocks act as an implicit modality encoder whose adjacent token representations grow progressively smoother with depth <Cite id="implicit-encoders-paper" where="§3" />. Probing mean-centered adjacent audio cosine similarity $\cos(\tilde{h}_i, \tilde{h}_{i+1})$ across all 14 layers of [[lfm2-5-230m]] confirms this inside a [[hybrid-conv-attention]] backbone: similarity climbs from $0.285$ at the projector output to $0.354$ after the first two [[gated-short-conv]] blocks (layers 0 and 1) and reaches $0.456\text{–}0.525$ in layers $9\text{–}13$ on `dev-clean` <Cite id="audiollm-repo" where="WORKLOG.md, scripts/probe_layer_redundancy.py" />.
+Neighbouring audio tokens often carry almost the same sound, so processing every one in every layer wastes work. Without a speech encoder, the first layers of the LLM do the encoder's job, and neighbouring tokens become more alike with depth <Cite id="implicit-encoders-paper" where="§3" />.
+
+AudioLLM measured this in all 14 layers of its [[hybrid-conv-attention]] backbone. The measure is the cosine similarity $\cos(\tilde{h}_i, \tilde{h}_{i+1})$ between neighbouring audio tokens, after subtracting the mean from each hidden state $h$. On `dev-clean`, it is $0.285$ at the projector output and $0.354$ after the first two [[gated-short-conv]] blocks (layers 0 and 1). It reaches $0.456\text{–}0.525$ in layers $9\text{–}13$ <Cite id="audiollm-repo" where="WORKLOG.md, scripts/probe_layer_redundancy.py" />.
 
 <LayerStrip
   model="audiollm"
-  caption="The 14-layer LFM2.5-230M backbone interleaves 8 gated short-convolution layers (C, at indices 0, 1, 3, 5, 7, 9, 11, 13) and 6 grouped-query attention layers (A, at indices 2, 4, 6, 8, 10, 12). Merging audio tokens at layer k = 2 sits right after the two initial conv blocks and before all 6 attention layers."
+  caption="The 14-layer backbone has 8 convolution layers (C, at indices 0, 1, 3, 5, 7, 9, 11, 13) and 6 attention layers (A, at 2, 4, 6, 8, 10, 12). Merging at layer k = 2 comes before every A layer."
 />
 
 <Words>
 
-Because layers 0 and 1 are [[gated-short-conv]] blocks with $O(T)$ compute and a 3-token state, whereas all six [[gqa]] layers sit at indices $k \in \{2, 4, 6, 8, 10, 12\}$, applying training-free Affinity Pooling <Cite id="affinity-pooling-paper" where="§3" /> at layer $k = 2$ lets the two initial conv blocks smooth raw 12.5 Hz frames before **100% of the attention layers** run <Cite id="audiollm-repo" where="audiollm/layer_merging.py, WORKLOG.md" />. At layer $k$, greedy left-to-right pooling merges up to $M_{\max}$ consecutive audio hidden states whenever $\cos(h_i, h_{i+1}) \ge \tau$, while leaving prompt and transcript tokens untouched <Cite id="audiollm-repo" where="audiollm/merging.py" />.
+Where should the merge happen? Layers 0 and 1 are cheap: a [[gated-short-conv]] block costs $O(T)$ for $T$ tokens and keeps only a 3-token state. All six [[gqa]] attention layers come at index 2 or later. So merging at layer $k = 2$ lets the convolutions smooth the audio first, and still shortens the sequence for **every attention layer** <Cite id="audiollm-repo" where="audiollm/layer_merging.py, WORKLOG.md" />.
 
-To compare merging at different depths $k \in \{0, \dots, 13\}$ under a single compute budget, AudioLLM defines the effective token ratio $E$ as the average fraction of audio tokens processed per layer across all $L = 14$ layers <Cite id="audiollm-repo" where="docs/in_llm_merging_plan.md" />:
+The method is Affinity Pooling <Cite id="affinity-pooling-paper" where="§3" />, which needs no training. At layer $k$, it goes left to right and merges up to $M_{\max}$ neighbouring audio tokens while $\cos(h_i, h_{i+1}) \ge \tau$, a chosen threshold. Prompt and transcript tokens are left alone <Cite id="audiollm-repo" where="audiollm/merging.py" />.
+
+Merging late saves less work than merging early. To compare different depths $k \in \{0, \dots, 13\}$ fairly, AudioLLM fixes the effective token ratio $E$: the share of audio tokens processed, averaged over all $L = 14$ layers <Cite id="audiollm-repo" where="docs/in_llm_merging_plan.md" />:
 
 $$E = \frac{k + (L - k) R_k}{L} \quad \Longleftrightarrow \quad R_k = \frac{L \cdot E - k}{L - k}$$
 
-Here $R_k = T'_a / T_a$ is the retained audio token fraction after merging at layer $k$.
+Here $R_k = T'_a / T_a$ is the fraction of audio tokens that remain after merging at layer $k$, with $T_a$ tokens before and $T'_a$ after.
 
 </Words>
 
@@ -271,13 +296,15 @@ Here $R_k = T'_a / T_a$ is the retained audio token fraction after merging at la
 
 ## Tokenizer fertility, cross-backbone transfer, and LFM3 grafting
 
-Applying AudioLLM to Vietnamese speech exposed a severe bottleneck in [[lfm2-tokenizer]]: because its 65,536-entry [[byte-level-bpe]] table was trained without Vietnamese merges, precomposed UTF-8 diacritics fragment into raw byte tokens at **$3.23$ tokens per word** ($221\%$ fertility overhead), requiring ~40 BPE tokens and $3.2\times$ more autoregressive decoding steps for a 4-second utterance <Cite id="audiollm-repo" where="WORKLOG.md, docs/idea_lfm3_tokenizer_graft.md" />.
+On Vietnamese speech, the problem is the text side. The [[lfm2-tokenizer]] is a [[byte-level-bpe]] table of 65,536 entries, trained without Vietnamese merges. Accented letters therefore break into raw byte tokens, at **$3.23$ tokens per word** ($221\%$ fertility overhead, where fertility means tokens per word).
+
+The model writes one token per step. A 4-second utterance needs about 40 tokens, which is $3.2\times$ more decoding steps <Cite id="audiollm-repo" where="WORKLOG.md, docs/idea_lfm3_tokenizer_graft.md" />.
 
 <Tokenizer model="audiollm" />
 
 <ArchDiagram
   title="Cross-backbone projector transfer and merge-closed tokenizer graft"
-  caption="Because both LFM2.5-230M and Qwen3-0.6B use hidden width d, the English-trained ConvAudioProjector transfers directly via match_emb rescaling. Alternatively, grafting LFM3's multilingual BPE vocabulary onto LFM2.5-230M cuts Vietnamese fertility from 3.23 to 1.14 tokens/word."
+  caption="Two fixes reuse the trained projector. It can move to Qwen3-0.6B, which has the same width d. Or LFM2.5-230M can get a new vocabulary, which lowers Vietnamese from 3.23 to 1.14 tokens per word."
   blocks={[
     { id: 'proj', label: 'Trained conv projector', sub: 'F_m → d', role: 'weight', col: 0, row: 0 },
     { id: 'qwen', label: 'Target LM transfer', sub: 'd → d (rescale σ_emb)', role: 'weight', col: 0, row: 1 },
@@ -293,10 +320,14 @@ Applying AudioLLM to Vietnamese speech exposed a severe bottleneck in [[lfm2-tok
 
 <Words>
 
-AudioLLM tests two remedies for high tokenizer fertility <Cite id="audiollm-repo" where="WORKLOG.md" />:
+AudioLLM tests two fixes for the long Vietnamese transcripts <Cite id="audiollm-repo" where="WORKLOG.md" />:
 
-1. **Cross-backbone projector transfer (`INIT_PROJ_FROM`)**: Because `Qwen3-0.6B-Base` shares hidden size $d = 1{,}024$ with [[lfm2-5-230m]] and tokenizes Vietnamese at $1.17$ tokens/word, the English `E2` `ConvAudioProjector` transfers directly into Qwen3 by rescaling its final linear layer to Qwen3's embedding spread ($\sigma_{\text{emb}} = 0.0256$) <Cite id="audiollm-repo" where="WORKLOG.md" />. On a 500-hour Vietnamese mixture (`223,115` utterances), Qwen3-0.6B reached $35.48\%$ WER on GigaSpeech2-vi ($11.64\%$ on PhoAudiobook, $11.88\%$ on LSVSC), beating the un-grafted LFM2.5-230M baseline by $12.89$ points <Cite id="audiollm-repo" where="WORKLOG.md" />.
-2. **Merge-closed `LFM3` tokenizer grafting**: To keep the fast 230M [[hybrid-conv-attention]] backbone, `scripts/graft_lfm3_tokenizer.py` replaces [[lfm2-tokenizer]] with `LFM3`'s multilingual tokenizer pruned to a merge-closed English+Vietnamese vocabulary of $45{,}755$ tokens <Cite id="audiollm-repo" where="WORKLOG.md, docs/idea_lfm3_tokenizer_graft.md" />. The $35{,}278$ shared tokens keep their exact `LFM2.5-230M` embeddings, while the $10{,}477$ new Vietnamese tokens are initialized as the mean of their constituent `LFM2.5` sub-token vectors and warmed up for $1{,}500$ steps before unfreezing the backbone <Cite id="audiollm-repo" where="WORKLOG.md" />. Combining this graft ($1.14$ tokens/word) with prompt-triggered ASR error correction (`CORRECTION_P = 0.2`, training the same model to both transcribe `[BOS][audio]["Transcription:"]` and repair tone/homophone errors via `[BOS][audio]["Draft: ... Correction:"]`) reached $16.33\%$ WER on the 300-utterance ZAC Vietnamese dev set at $6{,}000$ steps <Cite id="audiollm-repo" where="WORKLOG.md, audiollm/vietnamese.py" />.
+1. **Move the projector to another backbone (`INIT_PROJ_FROM`).** `Qwen3-0.6B-Base` has the same hidden size, $d = 1{,}024$, and needs only $1.17$ tokens per Vietnamese word. So the English `E2` projector plugs straight in. Only its last linear layer is rescaled to Qwen3's embedding spread ($\sigma_{\text{emb}} = 0.0256$) <Cite id="audiollm-repo" where="WORKLOG.md" />. After training on 500 hours of mixed Vietnamese audio (`223,115` utterances), it reached $35.48\%$ WER on GigaSpeech2-vi ($11.64\%$ on PhoAudiobook, $11.88\%$ on LSVSC), beating the un-grafted LFM2.5-230M baseline by $12.89$ points <Cite id="audiollm-repo" where="WORKLOG.md" />.
+2. **Give the 230M backbone a better tokenizer.** This keeps the fast [[hybrid-conv-attention]] backbone. `scripts/graft_lfm3_tokenizer.py` swaps in the multilingual tokenizer of `LFM3`, cut down to English and Vietnamese ($45{,}755$ tokens). The cut is "merge-closed": every piece needed to build a kept token is kept too <Cite id="audiollm-repo" where="WORKLOG.md, docs/idea_lfm3_tokenizer_graft.md" />.
+
+   The $35{,}278$ tokens that both tokenizers share keep their exact `LFM2.5-230M` embeddings. Each of the $10{,}477$ new tokens starts as the mean of the old sub-token vectors that spell it. These new rows warm up for $1{,}500$ steps before the backbone is unfrozen <Cite id="audiollm-repo" where="WORKLOG.md" />.
+
+   The same run also trains error correction (`CORRECTION_P = 0.2`). The model learns to transcribe from `[BOS][audio]["Transcription:"]` and to repair tone and homophone mistakes from `[BOS][audio]["Draft: ... Correction:"]`. With $1.14$ tokens per word, it reached $16.33\%$ WER on the 300-utterance ZAC Vietnamese dev set at $6{,}000$ steps <Cite id="audiollm-repo" where="WORKLOG.md, audiollm/vietnamese.py" />.
 
 </Words>
 
@@ -328,6 +359,6 @@ AudioLLM tests two remedies for high tokenizer fertility <Cite id="audiollm-repo
 
 ## Full specification
 
-The specification below combines the inherited [[lfm2-5-230m]] backbone parameters with AudioLLM's acoustic front-end, convolutional projector, and LoRA adapter configuration <Cite id="audiollm-repo" where="audiollm/config.py, WORKLOG.md" />.
+The table lists the numbers inherited from the [[lfm2-5-230m]] backbone, followed by AudioLLM's own front-end, projector and LoRA settings <Cite id="audiollm-repo" where="audiollm/config.py, WORKLOG.md" />.
 
 <ModelSpec model="audiollm" />

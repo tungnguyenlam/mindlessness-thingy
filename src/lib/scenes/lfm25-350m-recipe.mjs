@@ -10,19 +10,19 @@ export default {
   viewBox: [460, 250],
   beats: [
     {
-      say: 'LFM2.5-350M keeps the exact LFM2 hybrid block: 10 gated conv layers and 6 GQA layers.',
+      say: 'LFM2.5-350M keeps the LFM2 layer layout: 10 gated conv layers and 6 GQA layers.',
       state: { pre: 0, rl: 0, gain: 0, hot: 'arch' },
     },
     {
-      say: 'Instead of changing weights layout, pretraining expands nearly 3× from 10T to 28T tokens.',
+      say: 'What changes is training: pretraining grows nearly 3×, from 10T to 28T tokens.',
       state: { pre: 1, rl: 0, gain: 0, hot: 'pre' },
     },
     {
-      say: 'Multi-stage reinforcement learning then sharpens instruction following, extraction, and tool calling.',
+      say: 'Multi-stage RL then improves instruction following, data extraction and tool calling.',
       state: { pre: 1, rl: 1, gain: 1, hot: 'rl' },
     },
     {
-      say: 'Without growing the 350M footprint, IFBench, CaseReportBench, and BFCLv3 each jump over 20 points.',
+      say: 'At the same 350M size, IFBench, CaseReportBench and BFCLv3 each gain over 20 points.',
       state: { pre: 1, rl: 1, gain: 1, hot: 'gains' },
     },
   ],

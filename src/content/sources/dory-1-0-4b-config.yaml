@@ -5,4 +5,4 @@ year: 2026
 url: https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16/blob/main/config.json
 type: config
 accessed: 2026-12-10
-notes: num_hidden_layers (72) counts attention and MLP sublayers separately; layer_types alternates them, so there are 36 transformer blocks. n_input_layers / n_recurrent_layers / n_output_layers (16 / 40 / 16) count sublayers the same way.
+notes: "num_hidden_layers (72) counts attention and MLP sublayers separately. layer_types alternates them, so there are 36 transformer blocks. n_input_layers / n_recurrent_layers / n_output_layers (16 / 40 / 16) also count sublayers."

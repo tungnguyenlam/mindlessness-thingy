@@ -22,25 +22,25 @@ export default {
   },
   beats: [
     {
-      say: 'A query token faces all cached latents. Full attention would run softmax over all 10.',
+      say: 'Full attention would compare the query with all 10 cached tokens and run softmax over them.',
       state: { idx: 0, sel: 0, att: 0 },
       from: { idx: 0, sel: 0, att: 0 },
       tween: 700,
     },
     {
-      say: 'First, the small lightning indexer scores every past token cheaply with ReLU dot products.',
+      say: 'First, a small “lightning indexer” gives every past token a cheap score.',
       state: { idx: 1, sel: 0, att: 0 },
       tween: 1200,
       ms: 4200,
     },
     {
-      say: 'Keep only the top k keys (3 here) and drop the rest before full attention begins.',
+      say: 'Keep only the k best-scoring keys (3 here). Drop the rest before full attention.',
       state: { idx: 1, sel: 1, att: 0 },
       tween: 1100,
       ms: 4200,
     },
     {
-      say: 'Full MLA softmax and value mixing run on those 3 latents alone: O(L·k) core attention.',
+      say: 'Full MLA attention then reads only those 3, so core attention costs O(L·k).',
       state: { idx: 1, sel: 1, att: 1 },
       tween: 1200,
       ms: 4600,

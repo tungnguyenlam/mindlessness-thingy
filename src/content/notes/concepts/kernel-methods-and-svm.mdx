@@ -1,7 +1,7 @@
 ---
 title: Kernel methods and support vector machines
 kind: concept
-summary: "Support vector machines find the widest street between classes using only boundary points, and the kernel trick lets that linear street bend in input space by computing dot products in a higher-dimensional feature space."
+summary: "A support vector machine separates two classes with the widest possible margin, set only by the nearest points. The kernel trick turns that straight boundary into a curved one."
 domains: [ml-fundamentals, generalization]
 prerequisites: []
 builds_on: []
@@ -9,10 +9,10 @@ contrasts_with: []
 related: [bias-variance-tradeoff]
 sources: [boser-guyon-vapnik-1992, cortes-vapnik-1995, esl-book]
 status: draft
-updated: 2026-11-19
+updated: 2026-12-10
 ---
 
-Many lines can separate two clusters of points, but most sit dangerously close to one side. A **support vector machine** (SVM) picks the line that leaves the widest empty street between the classes <Cite id="cortes-vapnik-1995" where="§1" />. When no straight line can separate the data, **kernel methods** lift the points into a richer feature space where a flat hyperplane can, without ever writing down the lifted coordinates <Cite id="boser-guyon-vapnik-1992" where="§2" />.
+Many lines can separate two clusters of points. Most of them pass very close to some points, so a new point near there is easily put on the wrong side. A **support vector machine** (SVM) picks the line with the widest empty band, called the **margin**, between the classes <Cite id="cortes-vapnik-1995" where="§1" />. Some data cannot be separated by any straight line. **Kernel methods** handle this by moving the points into a space with more features, where a flat plane can separate them. They do it without ever computing the new coordinates <Cite id="boser-guyon-vapnik-1992" where="§2" />.
 
 ## Maximum margin and support vectors
 
@@ -23,31 +23,33 @@ Many lines can separate two clusters of points, but most sit dangerously close t
   kernel="linear"
   C={2}
   gamma={1.5}
-  caption="Only points with a teal ring (support vectors, α_i > 0) hold up the boundary. Drag a non-ringed point and the line stays put; drag a support vector and the street shifts."
+  caption="Points with a teal ring are the support vectors, the only ones that set the boundary. Drag a point without a ring and the line does not move. Drag a support vector and the margin shifts."
 />
 
-A linear classifier predicts the sign of $f(x) = w^\top x + b$, where $w$ is the normal vector to the boundary and $b$ is the offset. Rescaling $w$ and $b$ together does not change the line, so we pin the closest points on each side to lie at $y_i (w^\top x_i + b) = 1$, where $y_i \in \{+1, -1\}$ is the class label. With that convention, the perpendicular distance between the two dashed margin lines is $2 / \|w\|$ <Cite id="esl-book" where="§4.5.2" />.
+A linear classifier predicts the sign of $f(x) = w^\top x + b$, where $w$ is the normal vector to the boundary and $b$ is the offset. Multiplying $w$ and $b$ by the same number does not change the line. So we can choose the scale where the closest points on each side satisfy $y_i (w^\top x_i + b) = 1$, where $y_i \in \{+1, -1\}$ is the class label. With that convention, the perpendicular distance between the two dashed margin lines is $2 / \|w\|$ <Cite id="esl-book" where="§4.5.2" />.
 
-Real datasets overlap, so we allow each point $i$ a slack $\xi_i \ge 0$ that measures how far it crosses its margin boundary <Cite id="cortes-vapnik-1995" where="§2" />. Training minimizes a balance between a wide street and few violations:
+Real datasets overlap, so we allow each point $i$ a slack $\xi_i \ge 0$ that measures how far it crosses its margin boundary <Cite id="cortes-vapnik-1995" where="§2" />. Training balances two goals, a wide margin and few violations:
 
 $$\min_{w, b, \xi} \; \frac{1}{2}\|w\|^2 + C \sum_{i=1}^{n} \xi_i \qquad \text{subject to} \quad y_i(w^\top x_i + b) \ge 1 - \xi_i, \quad \xi_i \ge 0$$
 
-Here $C > 0$ is the margin penalty. A small $C$ tolerates margin violations to keep $\|w\|$ small and the street wide. A large $C$ punishes every violation, which shrinks the street and chases individual points.
+Here $C > 0$ is the margin penalty. A small $C$ accepts some violations to keep $\|w\|$ small, so the margin stays wide. A large $C$ punishes every violation, so the margin shrinks and the boundary follows individual points.
 
-Points that sit safely outside the margin have $\alpha_i = 0$ in the dual solution and exert zero pull on the boundary. Only the **support vectors**—points on the margin edge or inside it, with $0 < \alpha_i \le C$—determine $w$ and $b$ <Cite id="esl-book" where="§12.2.1" />.
+The same problem has a second form, called the dual, which gives each training point a weight $\alpha_i$. Points well outside the margin get $\alpha_i = 0$, so they have no effect on the boundary. The points on the edge of the margin or inside it have $0 < \alpha_i \le C$. These **support vectors** alone determine $w$ and $b$ <Cite id="esl-book" where="§12.2.1" />.
 
 ## The dual form and the kernel trick
+
+A straight boundary fails when one class surrounds the other. The fix is to give each point new features, computed by a function $\phi$, and separate the points there.
 
 <KernelSvmLab
   title="The kernel trick: a flat plane in 3D becomes a curved boundary in 2D"
   view="lift"
   preset="circles"
-  caption="In 2D (left), no straight line separates the inner circle from the outer ring. Lifting each point to φ(x) in 3D (right) lets a flat plane slice cleanly between them. Drag the 3D plot to rotate it."
+  caption="Left: in 2D, no straight line separates the inner circle from the outer ring. Right: after moving each point to φ(x) in 3D, a flat plane does. Drag the 3D plot to rotate it."
 />
 
-If you switch the dataset above to **Circles** or **XOR**, a linear kernel fails because no straight line in 2D can separate the classes. Yet a simple quadratic map $\phi(x_1, x_2) = (x_1^2, \sqrt{2} x_1 x_2, x_2^2)$ turns concentric circles into different heights along $x_1^2 + x_2^2$, where a flat 3D plane separates them effortlessly.
+You can see the failure in the first lab: switch the dataset to **Circles** or **XOR** and keep the linear kernel. Yet a simple quadratic map $\phi(x_1, x_2) = (x_1^2, \sqrt{2} x_1 x_2, x_2^2)$ is enough for the circles. The new features contain $x_1^2 + x_2^2$, the squared distance from the centre, which is small for the inner circle and large for the outer ring. A flat plane can cut between those two values.
 
-You do not need to compute $\phi(x)$ explicitly. In the dual formulation of the SVM, training points enter only through inner products $\langle \phi(x_i), \phi(x_j) \rangle$ <Cite id="boser-guyon-vapnik-1992" where="§2" />. Replacing every dot product with a **kernel function** $K(x_i, x_j) = \langle \phi(x_i), \phi(x_j) \rangle$ lets the algorithm operate in high-dimensional or even infinite-dimensional spaces at the cost of evaluating $K$ on pairs of inputs.
+You never need to compute $\phi(x)$. In the dual form of the SVM, training points appear only inside inner (dot) products $\langle \phi(x_i), \phi(x_j) \rangle$ <Cite id="boser-guyon-vapnik-1992" where="§2" />. Replacing every dot product with a **kernel function** $K(x_i, x_j) = \langle \phi(x_i), \phi(x_j) \rangle$ lets the algorithm work in spaces with very many, or even infinitely many, dimensions. The only cost is evaluating $K$ on pairs of inputs.
 
 <Stepper title="From linear dot products to a kernelized classifier">
   <Step title="Write w as a sum of training points">
@@ -57,7 +59,7 @@ You do not need to compute $\phi(x)$ explicitly. In the dual formulation of the 
     Plugging $w$ into $f(x) = w^\top \phi(x) + b$ turns the feature-space dot product into a sum over training points: $f(x) = \sum_{i=1}^{n} \alpha_i y_i \langle \phi(x_i), \phi(x) \rangle + b$.
   </Step>
   <Step title="Swap the inner product for K(x_i, x)">
-    Define $K(x_i, x) = \langle \phi(x_i), \phi(x) \rangle$. For example, $(\langle x_i, x \rangle)^2$ equals $\langle \phi(x_i), \phi(x) \rangle$ for the 3D quadratic map above, using only a 2D dot product and a square. Any symmetric positive-semidefinite function $K$ corresponds to a valid inner product in a reproducing kernel Hilbert space <Cite id="esl-book" where="§5.8; §12.3" />.
+    Define $K(x_i, x) = \langle \phi(x_i), \phi(x) \rangle$. For example, $(\langle x_i, x \rangle)^2$ equals $\langle \phi(x_i), \phi(x) \rangle$ for the 3D quadratic map above, using only a 2D dot product and a square. Which functions are allowed? Any symmetric positive-semidefinite $K$ (every matrix of its values on a set of points has no negative eigenvalues) is a real inner product in some feature space, called a reproducing kernel Hilbert space <Cite id="esl-book" where="§5.8; §12.3" />.
   </Step>
 </Stepper>
 
@@ -73,8 +75,8 @@ You do not need to compute $\phi(x)$ explicitly. In the dual formulation of the 
   ]}
 />
 
-In the RBF kernel, $\gamma = 1 / (2\ell^2)$ sets the width of each point's neighborhood. A small $\gamma$ gives a wide kernel that averages over broad regions, producing a smooth, higher-bias boundary. A large $\gamma$ shrinks each point's influence to a tight island, letting the boundary wrap around individual dots and raising variance—the same knob explored in [[bias-variance-tradeoff]] <Cite id="esl-book" where="§12.3" />.
+In the RBF kernel, $\gamma = 1 / (2\ell^2)$ sets how far each point's influence reaches, where $\ell$ is the kernel width. A small $\gamma$ gives a wide kernel that averages over broad regions, so the boundary is smooth and has higher bias. A large $\gamma$ limits each point's influence to a small area around it. The boundary can then wrap around single points, which raises variance. [[bias-variance-tradeoff]] explores this same setting <Cite id="esl-book" where="§12.3" />.
 
 <Callout type="pitfall">
-Because linear, polynomial, and RBF kernels all measure Euclidean dot products or distances $\|x - x'\|^2$, one feature with a large numeric range will dominate the kernel. Standardize input features to comparable scale before fitting an SVM, and tune $C$ and $\gamma$ together on a validation set.
+Linear, polynomial and RBF kernels are all built from dot products or distances $\|x - x'\|^2$. So one feature with a large numeric range will dominate the kernel. Rescale the features to a similar range before fitting an SVM, and tune $C$ and $\gamma$ together on a validation set.
 </Callout>

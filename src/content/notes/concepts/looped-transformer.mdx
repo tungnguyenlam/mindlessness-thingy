@@ -1,7 +1,7 @@
 ---
 title: "Looped transformer"
 kind: concept
-summary: "Reuses a shared stack of transformer layers K times per token, trading extra compute for greater effective depth without storing more weights."
+summary: "Runs the same transformer layers K times for each token. This gives a deeper model without storing more weights, at the cost of more computation."
 domains: [llm, architecture]
 prerequisites: [transformer-block, kv-cache]
 builds_on: [transformer-block]
@@ -9,22 +9,22 @@ contrasts_with: []
 related: [dory-1-0-4b, inkling-2-mini, glm-5-4, moe, nvfp4]
 sources: [universal-transformers-paper, ouro-paper, dory-1-0-4b-card, inkling-2-mini-blog, inkling-2-mini-card, glm-5-4-blog]
 status: draft
-updated: 2026-11-23
+updated: 2026-12-10
 ---
 
-A standard [[transformer-block|transformer]] sends each token through a stack of $L$ distinct layers once, so increasing depth means storing more weights. A looped transformer breaks that tie by running a shared block of layers $K$ times per token, turning weight memory into sequential computation <Cite id="universal-transformers-paper" where="§2.1" />.
+A standard [[transformer-block|transformer]] sends each token once through $L$ different layers, so a deeper model needs more weights and more memory. A looped transformer removes this link. It runs the same block of layers $K$ times for each token, which saves weight memory but adds computation that must run step by step <Cite id="universal-transformers-paper" where="§2.1" />.
 
-<Scene name="looped-depth" title="Weight-shared depth vs. a flat stack" caption="Left: a standard stack stores one weight matrix per layer. Right: a looped transformer routes the hidden state h(k) back through the same core weights W_R for K passes, reaching 3× depth with 1× core weights." />
+<Scene name="looped-depth" title="Weight-shared depth vs. a flat stack" caption="Left: a standard stack stores one weight matrix per layer. Right: a looped transformer sends the hidden state h(k) through the same core weights W_R for K passes, so it reaches 3× the depth with one copy of the core weights." />
 
-Every extra pass lets the model refine its internal representation before emitting a token, rather than writing intermediate steps out as text <Cite id="ouro-paper" where="§1" />. Models such as [[dory-1-0-4b]], [[inkling-2-mini]], and [[glm-5-4]] apply this idea at different scales, from a 4B laptop model to a 750B coding flagship.
+In each extra pass the model can improve its hidden state before it outputs a token, instead of writing intermediate reasoning steps as text <Cite id="ouro-paper" where="§1" />. Models such as [[dory-1-0-4b]], [[inkling-2-mini]], and [[glm-5-4]] use this idea at different sizes, from a 4B laptop model to a 750B coding model.
 
 ## The prelude–loop–output stack
 
-Most modern looped language models do not loop the entire network. Instead, they place a shared recurrent core $R$ between an input prelude $I$ and an output block $O$, because early layers map tokens into internal features and final layers map features back to logits <Cite id="inkling-2-mini-blog" where="Looping design" /> <Cite id="dory-1-0-4b-card" where="Looped LM architecture" />.
+Should every layer be looped? Most recent looped language models say no. The first layers turn tokens into internal features, and the last layers turn features back into logits (the output scores). So only a shared core $R$ in the middle is looped, between a first block $I$ (the prelude) and an output block $O$ <Cite id="inkling-2-mini-blog" where="Looping design" /> <Cite id="dory-1-0-4b-card" where="Looped LM architecture" />.
 
 <ArchDiagram
   title="Prelude–loop–output topology"
-  caption="Tokens pass through Prelude I once, iterate through Core R for K passes using a state gate, and exit through Output O once."
+  caption="Tokens pass through the prelude I once, then through the core R for K passes, then through the output block O once. A gate controls how each pass updates the state."
   blocks={[
     { id: 'x', label: 'Token state', sub: 'T × d', role: 'activation', col: 0, row: 0 },
     { id: 'pre', label: 'Prelude I', sub: 'L_in · once', role: 'weight', col: 1, row: 0, link: 'transformer-block' },
@@ -47,11 +47,11 @@ If $I$ has $L_{\text{in}}$ layers, $R$ has $L_{\text{loop}}$ layers, and $O$ has
 
 $$L_{\text{eff}} = L_{\text{in}} + K \cdot L_{\text{loop}} + L_{\text{out}}$$
 
-When $K = 1$, the network reduces to an ordinary transformer. Increasing $K$ adds FLOPs per token in proportion to $L_{\text{eff}}$, while the weight footprint in VRAM stays fixed at $L_{\text{phys}}$ <Cite id="dory-1-0-4b-card" where="Highlights" />.
+When $K = 1$, this is an ordinary transformer. A larger $K$ increases the computation per token in proportion to $L_{\text{eff}}$. The weights in GPU memory stay at $L_{\text{phys}}$ layers <Cite id="dory-1-0-4b-card" where="Highlights" />.
 
 ## Compute, weights, and the KV cache
 
-Looping changes two budgets at once: parameter memory and [[kv-cache|KV cache]] memory. Weight sharing keeps parameter memory constant, because the same weights $W_R$ are loaded for every pass, though decoding still pays the memory-bandwidth cost of reading them $K$ times <Cite id="inkling-2-mini-blog" where="Header chart" />.
+Looping affects two kinds of memory: weights and the [[kv-cache|KV cache]]. Weight memory stays constant, because every pass uses the same weights $W_R$. But decoding must still read those weights $K$ times, which uses memory bandwidth <Cite id="inkling-2-mini-blog" where="Header chart" />.
 
 <Calc
   title="Effective depth and KV-cache multiplier"
@@ -71,35 +71,35 @@ Looping changes two budgets at once: parameter memory and [[kv-cache|KV cache]] 
   ]}
 />
 
-Naive looping stores a separate [[kv-cache|KV cache]] for every pass through $R$, multiplying context memory by $K$ on the looped layers <Cite id="dory-1-0-4b-card" where="Reducing the KV Cache Memory Overhead" />. At long contexts, that KV growth can erase the VRAM savings from sharing weights.
+The KV cache is the harder part. The simple approach stores a separate cache for every pass through $R$, which multiplies the cache of the looped layers by $K$ <Cite id="dory-1-0-4b-card" where="Reducing the KV Cache Memory Overhead" />. With long contexts, this extra cache can use more memory than weight sharing saved.
 
-<Scene name="looped-kv-strategies" title="Three ways to handle the KV cache across loops" caption="Per-loop caching (Inkling 2 Mini) keeps K× caches. Last-loop caching (Dory 1.0-4B) overwrites one cache in place. Hybrid sharing (GLM-5.4) reuses pass 1's sparse KV and adds only a local sliding window." />
+<Scene name="looped-kv-strategies" title="Three ways to handle the KV cache across loops" caption="Per-loop caching (Inkling 2 Mini) keeps K caches. Last-loop caching (Dory 1.0-4B) keeps one cache and overwrites it. Hybrid sharing (GLM-5.4) reuses the sparse KV entries of pass 1 and adds only a small window of recent tokens." />
 
-Three production designs handle this differently:
+Three released models handle this in different ways:
 
-- **Per-visit KV cache** ([[inkling-2-mini]]): every one of the 48 layer visits keeps its own KV and short-convolution state, maximizing representational freedom at the cost of extra cache memory <Cite id="inkling-2-mini-card" where="§2" />.
-- **Last-loop overwrite** ([[dory-1-0-4b]]): each recurrent attention layer keeps one cache slot and overwrites it on each pass, keeping KV memory flat at $1\times$ regardless of $K$ <Cite id="dory-1-0-4b-card" where="Reducing the KV Cache Memory Overhead" />.
-- **Global share + sliding window** ([[glm-5-4]]): the second pass reuses the first pass's sparse KV entries and attention indices, and stores only a small local sliding window of new KV pairs <Cite id="glm-5-4-blog" where="Hybrid KV Cache" />.
+- **Per-visit KV cache** ([[inkling-2-mini]]): each of the 48 layer visits keeps its own KV and short-convolution state. This lets every pass behave differently but needs more cache memory <Cite id="inkling-2-mini-card" where="§2" />.
+- **Last-loop overwrite** ([[dory-1-0-4b]]): each looped attention layer keeps one cache and overwrites it on each pass, so KV memory stays at $1\times$ for any $K$ <Cite id="dory-1-0-4b-card" where="Reducing the KV Cache Memory Overhead" />.
+- **Global share + sliding window** ([[glm-5-4]]): the second pass reuses the KV entries and attention indices that the first pass selected. It stores only a small sliding window of new KV pairs <Cite id="glm-5-4-blog" where="Hybrid KV Cache" />.
 
 ## Keeping states stable across passes
 
-Feeding a block's output straight back into its input can cause activation norms to grow across passes, pushing later layers out of their trained scale <Cite id="glm-5-4-blog" where="From Pre-Trained Base to Loop Transformer" />.
+A loop also creates a stability problem. If a block's output goes straight back to its input, the size (norm) of the activations can grow with each pass. Later layers then receive values on a scale they were not trained for <Cite id="glm-5-4-blog" where="From Pre-Trained Base to Loop Transformer" />.
 
-<Scene name="looped-stability" title="Why loops need state gating" caption="Left: feeding un-gated outputs back into the loop compounds activation norms beyond the trained scale. Right: gating or mixing with the prelude state keeps norms bounded while refining direction." />
+<Scene name="looped-stability" title="Why loops need state gating" caption="Left: feeding outputs back without a gate makes activation norms grow beyond the trained scale. Right: a gate, or mixing with the prelude state, keeps the norms bounded while the direction of the state still improves." />
 
-Recent models stabilize the loop with explicit state-mixing rules:
+Recent models keep the loop stable with a rule for how states are mixed:
 
-- **Input reinjection**: [[dory-1-0-4b]] builds on a normalized-GPT backbone and reinjects the input representation into every loop iteration <Cite id="dory-1-0-4b-card" where="Looped LM architecture" />.
-- **Per-token residual gates**: [[glm-5-4]] adds learned per-token gates that write conservatively on pass 1 to build global context and open wider on pass 2 to refine the prediction <Cite id="glm-5-4-blog" where="From Pre-Trained Base to Loop Transformer" />.
-- **Cross-pass messages**: [[inkling-2-mini]] restarts every pass from the prelude output and uses learned rank-64 gates to read a "message" from the previous pass's outputs <Cite id="inkling-2-mini-blog" where="Looping design" />.
+- **Input reinjection**: [[dory-1-0-4b]] uses a normalized-GPT backbone and adds the input representation again at every pass <Cite id="dory-1-0-4b-card" where="Looped LM architecture" />.
+- **Per-token residual gates**: [[glm-5-4]] learns a gate for each token. On pass 1 the gate lets only small changes through, to build up context. On pass 2 it opens more, to improve the prediction <Cite id="glm-5-4-blog" where="From Pre-Trained Base to Loop Transformer" />.
+- **Cross-pass messages**: [[inkling-2-mini]] starts every pass from the prelude output. Learned rank-64 gates read a "message" from the outputs of the previous pass <Cite id="inkling-2-mini-blog" where="Looping design" />.
 
 <Callout type="pitfall" title="Looping buys reasoning, not memorized facts">
-Controlled studies on Ouro <Cite id="ouro-paper" where="Abstract" /> and Inkling 2 Mini <Cite id="inkling-2-mini-blog" where="Capabilities" /> show that extra loop passes improve multi-step reasoning and long-context tracking, but do not raise scores on pure fact-recall benchmarks such as AA-Omniscience or SimpleQA. Factual capacity still tracks total unique parameters.
+Controlled studies of the looped models Ouro <Cite id="ouro-paper" where="Abstract" /> and Inkling 2 Mini <Cite id="inkling-2-mini-blog" where="Capabilities" /> show that extra passes improve multi-step reasoning and tracking information over long contexts. They do not raise scores on tests that only check recall of facts, such as AA-Omniscience or SimpleQA. The number of facts a model knows still depends on its number of unique parameters.
 </Callout>
 
 ## Models that use looped transformers
 
-The table below compares three 2026 looped models side by side. Each pairs weight sharing with a different answer to KV memory and pass-to-pass stability.
+The table compares three looped models from 2026. All share weights, and each solves the KV memory and stability problems differently.
 
 <Spec
   title="Looped transformers in practice"

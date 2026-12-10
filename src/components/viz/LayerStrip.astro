@@ -91,7 +91,7 @@ const structure = (r: (typeof rows)[number]) => {
     }
   </div>
   <figcaption>
-    <span class="caption">{caption ?? `Layer pattern of ${rows.map((r) => r.m.title).join(' and ')}, first layer on the left; gaps mark the repeats or runs, numbers count layers. Hover a cell for its layer.`}</span>
+    <span class="caption">{caption ?? `Layer pattern of ${rows.map((r) => r.m.title).join(' and ')}, first layer on the left. Gaps separate repeats or runs, and numbers count layers. Hover a cell to see its layer.`}</span>
     <span class="legend">
       {
         legend.map((l) => (

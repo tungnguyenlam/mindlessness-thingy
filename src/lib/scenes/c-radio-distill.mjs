@@ -7,7 +7,7 @@ export default {
   viewBox: [460, 250],
   beats: [
     {
-      say: 'Three frozen teachers watch the same image for language alignment, dense spatial features, and masks.',
+      say: 'Three frozen teachers see the same image. Each knows something else: language, dense features or masks.',
       state: { align: 0, drop: 0, hot: 'teachers' },
     },
     {
@@ -15,11 +15,11 @@ export default {
       state: { align: 0.55, drop: 0, hot: 'adaptors' },
     },
     {
-      say: 'Cosine and smooth-L1 losses pull the student to match all three (SAM has no summary term).',
+      say: 'Cosine and smooth-L1 losses train the student to match all three. SAM has no summary term.',
       state: { align: 1, drop: 0, hot: 'loss' },
     },
     {
-      say: 'After training, discard the teachers and adaptor heads — only one fast backbone ships for inference.',
+      say: 'After training, drop the teachers and adaptor heads. Only the student backbone runs at inference.',
       state: { align: 1, drop: 1, hot: 'deploy' },
     },
   ],

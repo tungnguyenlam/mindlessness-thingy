@@ -48,7 +48,7 @@ export default {
     { say: 'Now a new value for key A. Plain linear attention just adds it, so k_A returns a blend of old and new.', state: { wA: 1, wB: 1, lin: 1, del: 0, alpha: 1, tok: 'A2', read: 'A', eq: 'linear attention: S ← S + v kᵀ' }, tween: 1400, ms: 4800 },
     { say: 'The delta rule first reads the old value S k, then writes only the difference. k_A now returns the new value.', state: { wA: 1, wB: 1, lin: 0, del: 1, alpha: 1, tok: 'A2', read: 'A', eq: 'delta rule: S ← S + β (v − S k) kᵀ' }, tween: 1600, ms: 5000 },
     { say: 'Key B was not touched by that edit. The delta rule changes one key at a time.', state: { wA: 1, wB: 1, lin: 0, del: 1, alpha: 1, tok: 'A2', read: 'B', eq: 'delta rule: S ← S + β (v − S k) kᵀ' }, tween: 900, ms: 4000 },
-    { say: 'The gate α multiplies the whole state first. α near 0 clears every memory at once; α near 1 keeps them.', state: { wA: 1, wB: 1, lin: 0, del: 1, alpha: 0.35, tok: 'A2', read: 'B', eq: 'gated: S ← α S, then the delta step' }, tween: 1800, ms: 5000 },
+    { say: 'The gate α first multiplies the whole state. α near 0 clears every memory, and α near 1 keeps them.', state: { wA: 1, wB: 1, lin: 0, del: 1, alpha: 0.35, tok: 'A2', read: 'B', eq: 'gated: S ← α S, then the delta step' }, tween: 1800, ms: 5000 },
   ],
   draw({ wA, wB, lin, del, alpha, tok, read, eq }) {
     const S = add(outer(VA, KA, wA), outer(VB, KB, wB), outer(VA2, KA, lin), outer(VA2.map((x, i) => x - VA[i]), KA, del)).map((r) => r.map((x) => alpha * x));

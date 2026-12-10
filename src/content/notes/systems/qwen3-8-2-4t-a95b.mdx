@@ -9,10 +9,10 @@ contrasts_with: []
 related: [qwen3-5-tokenizer, qwen3-6-27b, mtp]
 sources: [qwen3-8-2-4t-a95b-card, qwen3-8-2-4t-a95b-config, qwen3-8-blog, qwen3-5-moe-modeling, qwen3-5-tokenizer]
 status: draft
-updated: 2026-10-21
+updated: 2026-12-10
 ---
 
-Qwen3.8-2.4T-A95B is the first Qwen-Max-class model released as open weights. The mixer recipe is [[qwen3-5-397b-a17b]]'s: three [[gated-deltanet]] layers then one gated [[gqa]] layer, each with [[moe]], repeated 23 times <Cite id="qwen3-8-2-4t-a95b-card" where="Hidden Layout" />. What changed is the width, the expert hidden size, and that this checkpoint is text-only with thinking required.
+Qwen3.8-2.4T-A95B is the first Qwen-Max-class model released as open weights. It scales up [[qwen3-5-397b-a17b]]'s design, which keeps long contexts cheap. Three [[gated-deltanet]] layers and then one gated [[gqa]] layer, each with [[moe]], repeat 23 times <Cite id="qwen3-8-2-4t-a95b-card" where="Hidden Layout" />. The changes are wider layers and larger experts. This checkpoint also handles only text, and it always thinks before answering.
 
 ## The whole model
 
@@ -65,7 +65,7 @@ The operator is unchanged: kernel-4 [[gated-deltanet]], gated [[gqa]] with QK-No
   ]}
 />
 
-Every response from these weights starts with a think span; the card says thinking cannot be turned off and multimodal inputs are not supported <Cite id="qwen3-8-2-4t-a95b-card" where="API Usage" />. Native context is 262,144 tokens, extensible to 1,010,000, matching Qwen3.5 <Cite id="qwen3-8-2-4t-a95b-card" where="Context Length" />. Training-token counts for this generation are not on the card or in the config, so they are omitted.
+Every response from these weights starts with a think span; the card says thinking cannot be turned off and multimodal inputs are not supported <Cite id="qwen3-8-2-4t-a95b-card" where="API Usage" />. Native context is 262,144 tokens, extensible to 1,010,000, matching Qwen3.5 <Cite id="qwen3-8-2-4t-a95b-card" where="Context Length" />. Neither the card nor the config gives the number of training tokens, so this note leaves it out.
 
 ## What it reuses
 
@@ -78,4 +78,4 @@ Every response from these weights starts with a think span; the card says thinki
 
 <Tokenizer model="qwen3-8-2-4t-a95b" />
 
-Same files as Qwen3.5. How it splits text is in [[qwen3-5-tokenizer]].
+The tokenizer files are the same as Qwen3.5's. [[qwen3-5-tokenizer]] shows how it splits text.

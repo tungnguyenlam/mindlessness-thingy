@@ -26,30 +26,30 @@ export default {
   viewBox: [460, 236],
   beats: [
     {
-      say: 'Sound is continuous air pressure over time: positive pushes, negative pulls.',
+      say: 'Sound is air pressure that changes continuously over time, above and below normal.',
       state: { sampleAlpha: 0, quantAlpha: 0, bits: 16, clipGain: 1, aliasMix: 0 },
       ms: 3400,
     },
     {
-      say: 'Sample rate f_s measures pressure every 1/f_s seconds into a discrete list x[n].',
+      say: 'Sampling measures the pressure every 1/f_s seconds, giving a list of numbers x[n].',
       state: { sampleAlpha: 1, quantAlpha: 0, bits: 16, clipGain: 1, aliasMix: 0 },
       tween: 900,
       ms: 3600,
     },
     {
-      say: 'Bit depth B rounds each sample to 2^B levels: coarse steps add staircase quantization noise.',
+      say: 'Bit depth B rounds each sample to one of 2^B levels. Few levels add rounding noise.',
       state: { sampleAlpha: 1, quantAlpha: 1, bits: 3, clipGain: 1, aliasMix: 0 },
       tween: 950,
       ms: 4000,
     },
     {
-      say: 'Clipping: boosting gain past ±1.0 flattens the wave peaks against the ceiling.',
+      say: 'Clipping: if gain pushes the wave past ±1.0, its peaks are cut flat.',
       state: { sampleAlpha: 1, quantAlpha: 0, bits: 16, clipGain: 1.65, aliasMix: 0 },
       tween: 950,
       ms: 3800,
     },
     {
-      say: 'Aliasing: sampling a fast wave slower than 2× its frequency fakes a slow ghost wave.',
+      say: 'Aliasing: if f_s is below 2× a wave’s frequency, the samples look like a slower wave.',
       state: { sampleAlpha: 1, quantAlpha: 0, bits: 16, clipGain: 1, aliasMix: 1 },
       tween: 1000,
       ms: 4400,

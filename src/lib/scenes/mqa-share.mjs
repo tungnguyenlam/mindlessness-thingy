@@ -33,8 +33,8 @@ export default {
   beats: [
     { say: 'Multi-head attention gives every query head its own key and value head: 8 pairs for 8 queries.', state: { col: 0, pat: 0, T: 1 }, from: { col: 0, pat: 0, T: 1 }, tween: 700 },
     { say: 'Multi-query attention keeps all 8 query heads, but gives them a single key head and value head to share.', state: { col: 1, pat: 0, T: 1 }, tween: 1500, ms: 4200 },
-    { say: 'Different query heads still attend to different words, even while reading the same shared keys.', state: { col: 1, pat: 1, T: 1 }, tween: 1100, ms: 4400 },
-    { say: 'Each new token adds just one K and one V slice to the cache: n_h times smaller than MHA.', state: { col: 1, pat: 1, T: 5 }, tween: 2200, linear: true, ms: 4600 },
+    { say: 'Query heads can still attend to different words, although they read the same keys.', state: { col: 1, pat: 1, T: 1 }, tween: 1100, ms: 4400 },
+    { say: 'Each new token caches one key and one value, so the cache is n_h times smaller than MHA.', state: { col: 1, pat: 1, T: 5 }, tween: 2200, linear: true, ms: 4600 },
   ],
   draw({ col, pat, T }, { patterns }) {
     let out = '';

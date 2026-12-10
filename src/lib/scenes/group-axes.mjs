@@ -62,7 +62,7 @@ export default {
       state: { mode: 'ln', bars: [1.1, 0.6, -0.7, -1.2, 0.4, 1.3], affine: 0 },
     },
     {
-      say: 'InstanceNorm (G = C) pools only one channel’s H × W pixels, zeroing out every channel’s mean.',
+      say: 'InstanceNorm (G = C) pools one channel’s H × W pixels, so every channel’s mean becomes zero.',
       state: { mode: 'in', bars: [0, 0, 0, 0, 0, 0], affine: 0 },
     },
     {

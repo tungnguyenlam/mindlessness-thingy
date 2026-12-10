@@ -17,9 +17,9 @@ const n = words.length;
 const says = [
   `Step 1: “${words[0]}” goes in, and its key and value are computed.`,
   `Step 2: without a cache, “${words[0]}” is computed again. With one, it is read back.`,
-  'Each step, the left redoes every earlier token. The right computes only the newest.',
+  'Each step, the left computes every earlier token again. The right computes only the newest.',
   `After ${n} tokens: ${(n * (n + 1)) / 2} computations against ${n}. The gap grows with the square of the length.`,
-  'The price: the cache stays in memory, and every step reads all of it.',
+  'The cost: the cache stays in memory, and every step reads all of it.',
 ];
 const config = JSON.stringify({ words });
 ---

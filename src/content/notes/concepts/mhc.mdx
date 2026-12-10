@@ -1,7 +1,7 @@
 ---
 title: "Manifold-constrained hyper-connections"
 kind: concept
-summary: "Widens the residual stream into several copies and mixes them with a matrix forced onto doubly stochastic matrices, so layers can share a richer residual without the signal exploding."
+summary: "Keeps several copies of the residual stream and mixes them with a matrix whose rows and columns each sum to 1, so layers get a richer residual without the signal exploding."
 domains: [llm]
 prerequisites: [transformer-block]
 builds_on: []
@@ -9,17 +9,19 @@ contrasts_with: []
 related: [deepseek-v4, deepseek-v4-1-flash]
 sources: [mhc-paper, deepseek-v4-report, deepseek-v4-pro-config]
 status: draft
-updated: 2026-10-21
+updated: 2026-12-10
 ---
 
-A [[transformer-block]] keeps one residual stream of width $d$. Each sub-layer reads that stream, computes an update, and adds it back. Hyper-Connections copy the stream $n_{hc}$ times so different layers can write into different copies, but the mixing matrix between copies is unconstrained, and a stack of those matrices can grow or shrink the signal <Cite id="mhc-paper" where="§1, eq. 3–4" />. Manifold-constrained hyper-connections (mHC) keep the copies and project the mixing matrix onto doubly stochastic matrices, which restores the conservation the residual was for.
+A [[transformer-block]] keeps one residual stream of width $d$. Each sub-layer reads that stream, computes an update, and adds it back. One stream can limit what layers pass to each other. Hyper-Connections keep $n_{hc}$ copies of the stream, so different layers can write into different copies. But the matrix that mixes the copies can have any values, and many such matrices in a row can grow or shrink the signal <Cite id="mhc-paper" where="§1, eq. 3–4" />.
+
+Manifold-constrained hyper-connections (mHC) keep the copies but force the mixing matrix to be doubly stochastic: no negative entries, and every row and column sums to 1. This keeps the signal at a stable size, which is what a residual connection is for.
 
 ## The idea in one picture
 
 <Scene
   name="mhc-sinkhorn"
   title="Four residual copies mix through B_l without changing layer width d"
-  caption="Toy 4-stream vectors wrapped around Layer F at width d. Unconstrained mixing drifts off row/column sum 1 and explodes gain over depth; Sinkhorn-Knopp projects B_l onto doubly stochastic matrices so norm stays 1×."
+  caption="Toy example: 4 residual copies around a layer F of width d. With free mixing, row and column sums move away from 1 and the signal grows with depth. The Sinkhorn-Knopp algorithm makes B_l doubly stochastic, so the norm stays at 1×."
 />
 
 <ArchDiagram
@@ -45,9 +47,11 @@ A [[transformer-block]] keeps one residual stream of width $d$. Each sub-layer r
   ]}
 />
 
-$X_l$ is $n_{hc}$ vectors of width $d$, not one. Attention and the feed-forward network never see that extra width: they still take and return a single $d$-vector, so their FLOPs do not grow with $n_{hc}$ <Cite id="deepseek-v4-report" where="§2.2, eq. 1" />.
+The residual $X_l$ at layer $l$ is $n_{hc}$ vectors of width $d$, not one. Attention and the feed-forward network do not see the extra copies. They still take and return one vector of width $d$, so their computation does not grow with $n_{hc}$ <Cite id="deepseek-v4-report" where="§2.2, eq. 1" />.
 
 ## How it works
+
+One layer update has three parts: build the layer input from the copies, run the layer, and write the result back.
 
 <ShapeFlow
   title="The layer still runs at width d"
@@ -66,9 +70,11 @@ $$
 X_{l+1} = B_l X_l + C_l\,\mathcal{F}_l(A_l X_l)
 $$
 
-with $A_l \in \mathbb{R}^{1\times n_{hc}}$, $B_l \in \mathbb{R}^{n_{hc}\times n_{hc}}$ and $C_l \in \mathbb{R}^{n_{hc}\times 1}$ <Cite id="deepseek-v4-report" where="§2.2, eq. 1" />. $A_l$ and $C_l$ are produced from the current residual (a dynamic linear map plus a static bias), then passed through a sigmoid so every entry is positive and at most one; $C_l$ is scaled by two so a layer can write a stronger update than one copy would take <Cite id="mhc-paper" where="§4.2, eq. 8" />.
+with $A_l \in \mathbb{R}^{1\times n_{hc}}$, $B_l \in \mathbb{R}^{n_{hc}\times n_{hc}}$ and $C_l \in \mathbb{R}^{n_{hc}\times 1}$ <Cite id="deepseek-v4-report" where="§2.2, eq. 1" />. $A_l$ and $C_l$ are computed from the current residual with a linear map, plus a fixed learned bias. A sigmoid then keeps every entry between 0 and 1. $C_l$ is also multiplied by two, so a layer can write a stronger update into a copy <Cite id="mhc-paper" where="§4.2, eq. 8" />.
 
-$B_l$ is the map that would break identity mapping if it were left free. mHC forces it onto the Birkhoff polytope: non-negative entries, every row and every column summing to 1 <Cite id="mhc-paper" where="§4.1, eq. 6" />. A matrix like that is a convex combination of permutations. Its spectral norm is at most 1, so it cannot expand the signal, and the product of many such matrices is still doubly stochastic, so the same bound holds across the whole depth <Cite id="mhc-paper" where="§4.1" />.
+$B_l$ is the dangerous matrix: if it were free, the residual would no longer pass the signal through unchanged. So mHC requires it to be doubly stochastic. The set of all such matrices is called the Birkhoff polytope <Cite id="mhc-paper" where="§4.1, eq. 6" />.
+
+A matrix like this is a weighted average of permutation matrices. Its spectral norm is at most 1, so it cannot make the signal larger. A product of many such matrices is still doubly stochastic, so the same limit holds across all layers <Cite id="mhc-paper" where="§4.1" />.
 
 <Stepper>
   <Step title="Flatten the residual and propose A, B, C">
@@ -85,11 +91,11 @@ $B_l$ is the map that would break identity mapping if it were left free. mHC for
   </Step>
 </Stepper>
 
-When $n_{hc} = 1$ the doubly stochastic constraint collapses to the scalar 1, and the update is the ordinary residual $x + \mathcal{F}(x)$ <Cite id="mhc-paper" where="§4.1" />.
+When $n_{hc} = 1$, the only doubly stochastic matrix is the number 1, and the update becomes the ordinary residual $x + \mathcal{F}(x)$ <Cite id="mhc-paper" where="§4.1" />.
 
 ## What it costs
 
-The residual activations are $n_{hc}$ times wider, which is extra memory traffic, not extra attention or expert FLOPs. The three maps themselves are cheap because they act on $n_{hc}$, not on $d$. At expansion $n_{hc} = 4$, the mHC paper's large-scale runs spent 6.7% extra training time after kernel fusion <Cite id="mhc-paper" where="§1; §4.3" />.
+The residual activations are $n_{hc}$ times wider. This means more data moving through memory, but no extra computation in attention or the experts. The three maps are cheap because their size depends on $n_{hc}$, not on $d$. At expansion $n_{hc} = 4$, the mHC paper's large training runs took 6.7% more time, after merging the operations into fewer GPU kernels <Cite id="mhc-paper" where="§1; §4.3" />.
 
 <Calc
   title="Residual activations per token, one layer"
@@ -106,8 +112,8 @@ The residual activations are $n_{hc}$ times wider, which is extra memory traffic
   note="The layer F still reads and writes width d. Only the residual path that wraps it grows with n_hc."
 />
 
-[[deepseek-v4]] is the first production model in this notebook that ships mHC, with four copies. [[deepseek-v4-1-flash]] keeps the same expansion and fuses the maps into a single-pass kernel so the extra residual is read once per block.
+[[deepseek-v4]] is the first production model in this notebook that uses mHC, with four copies. [[deepseek-v4-1-flash]] also uses four copies. It combines the maps into one GPU kernel, so the wider residual is read only once per block.
 
 <Callout type="pitfall">
-Unconstrained Hyper-Connections use the same three maps. Without the Sinkhorn projection, the product of the $B$ matrices can explode: the mHC paper's 27B ablation saw composite gain magnitudes in the thousands, and a loss spike around step 12k <Cite id="mhc-paper" where="§3.1, Fig. 2–3" />. The picture looks the same; the manifold constraint is what keeps training stable.
+Unconstrained Hyper-Connections use the same three maps. Without the Sinkhorn projection, the product of the $B$ matrices can explode: in the mHC paper's 27B experiment, the combined gain of the matrices reached the thousands and the loss jumped around step 12k <Cite id="mhc-paper" where="§3.1, Fig. 2–3" />. The diagram looks the same with or without the constraint, but only the constrained version trains stably.
 </Callout>

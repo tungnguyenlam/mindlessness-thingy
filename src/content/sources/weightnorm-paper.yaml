@@ -4,4 +4,4 @@ authors: Tim Salimans, Diederik P. Kingma
 year: 2016
 url: https://arxiv.org/abs/1602.07868
 type: paper
-notes: "§2 reparameterizes each weight vector w = g * v / ||v||, decoupling weight magnitude g from direction v without depending on mini-batch statistics."
+notes: "§2 rewrites each weight vector as w = g * v / ||v||. This separates the length g from the direction v, without using mini-batch statistics."

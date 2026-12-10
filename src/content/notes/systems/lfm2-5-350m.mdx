@@ -9,10 +9,10 @@ contrasts_with: []
 related: [lfm2-5-230m, lfm2-5-1-2b-instruct]
 sources: [lfm2-5-350m-card, lfm2-5-350m-config, lfm2-5-350m-blog, lfm2-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-LFM2.5-350M is the 350M LFM2 hybrid trained further. The block recipe is still [[hybrid-conv-attention]]: 10 [[gated-short-conv]] layers and 6 [[gqa]] layers, then SwiGLU. What changed from LFM2-350M is the training budget — pretraining extended from 10T to 28T tokens — and a larger post-training stack with reinforcement learning <Cite id="lfm2-5-350m-blog" />. This note is that checkpoint. Follow the architecture links for the mixer.
+A model for phones and laptops has little memory for a [[kv-cache]]. LFM2.5-350M uses [[hybrid-conv-attention]]: 10 [[gated-short-conv]] layers and 6 [[gqa]] layers, each followed by SwiGLU. Only the attention layers keep a growing cache. The architecture is the same as LFM2-350M's. What changed is training: pre-training grew from 10T to 28T tokens, and post-training now includes reinforcement learning <Cite id="lfm2-5-350m-blog" />.
 
 ## The whole model
 
@@ -38,7 +38,7 @@ The LFM2 report lists feed-forward width 4608 for LFM2-350M <Cite id="lfm2-repor
   caption="Tokens come from the model's own tokenizer, with the begin-of-sequence token the tokenizer adds in front. Choose a token, then switch to Decode to see what the window cache keeps."
 />
 
-Ten of the sixteen layers do their mixing in this picture. Only one row of it moves information between tokens: the convolution reads the current token and the two before it, because the kernel is 3 <Cite id="lfm2-5-350m-config" where="conv_L_cache" />. Every other stage, including both gates and both linear maps, treats each token alone. That is why the layer needs no growing cache. [[gated-short-conv]] explains the operator itself.
+The picture shows how ten of the sixteen layers mix tokens. Only one of its rows moves information between tokens. Because the kernel is 3, that convolution reads the current token and the two before it <Cite id="lfm2-5-350m-config" where="conv_L_cache" />. All other stages, including both gates and both linear maps, handle each token on its own. That is why the layer needs no growing cache. [[gated-short-conv]] explains the operator.
 
 Information still travels far, but not through the convolution. Each conv layer pushes a token's content two positions further, and the longest run of conv layers between attention layers here is two, so the layers in between mix over about five tokens. The attention layers then read the whole [[kv-cache]].
 
@@ -51,9 +51,9 @@ Information still travels far, but not through the convolution. Each conv layer 
   caption="Same 350M architecture as LFM2-350M, trained on 28T pretraining tokens (up from 10T) and multi-stage reinforcement learning."
 />
 
-LFM2 dense models were pretrained for 10T tokens at 4K context, then 1T of mid-training at 32K <Cite id="lfm2-report" where="§3.2" />. The 350M LFM2.5 blog describes the 2.5 generation as that same architecture with pretraining extended from 10T to 28T, plus large-scale reinforcement learning <Cite id="lfm2-5-350m-blog" />. The card lists the training budget as 28T tokens <Cite id="lfm2-5-350m-card" where="Training budget" />.
+LFM2 dense models were pre-trained on 10T tokens at a 4K context, and then mid-trained on 1T tokens at 32K <Cite id="lfm2-report" where="§3.2" />. The LFM2.5-350M blog describes the new version as the same architecture, with pre-training extended from 10T to 28T and large-scale reinforcement learning added <Cite id="lfm2-5-350m-blog" />. The card lists the training budget as 28T tokens <Cite id="lfm2-5-350m-card" where="Training budget" />.
 
-The authors highlight three scores that moved relative to LFM2-350M: IFBench 18.20 → 40.69, CaseReportBench 11.67 → 32.45, and BFCLv3 22.95 → 44.11 <Cite id="lfm2-5-350m-blog" />. They still recommend the model for extraction and tool use, not for math, code, or creative writing <Cite id="lfm2-5-350m-card" />.
+The authors highlight three benchmarks that rose compared with LFM2-350M. IFBench went from 18.20 to 40.69, CaseReportBench from 11.67 to 32.45, and BFCLv3 from 22.95 to 44.11 <Cite id="lfm2-5-350m-blog" />. They still recommend the model for extraction and tool use, not for math, code, or creative writing <Cite id="lfm2-5-350m-card" />.
 
 ## Tokenizer
 

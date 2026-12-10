@@ -47,11 +47,11 @@ export default {
     return { X, dAtt, x1, h, dFfn, y, n1, n2 };
   },
   beats: [
-    { say: 'Every token enters the layer as a vector in the residual stream x. Watch “sat” travel down the left rail.', state: { att: 0, add1: 0, ffn: 0, add2: 0 }, from: { att: 0, add1: 0, ffn: 0, add2: 0 }, tween: 700 },
+    { say: 'Each token enters the layer as a vector x in the residual stream. Follow “sat” down the left.', state: { att: 0, add1: 0, ffn: 0, add2: 0 }, from: { att: 0, add1: 0, ffn: 0, add2: 0 }, tween: 700 },
     { say: 'First, normalize a copy and run attention: “sat” pulls values from every token up to it into Δ_att.', state: { att: 1, add1: 0, ffn: 0, add2: 0 }, tween: 1500, linear: true, ms: 4200 },
-    { say: 'Add Δ_att back onto the untouched stream x. The residual wire keeps the original signal intact.', state: { att: 1, add1: 1, ffn: 0, add2: 0 }, tween: 1300, ms: 4000 },
-    { say: 'Next, normalize x₁ and run the feed-forward network: this token expands to d_ff and shrinks back alone.', state: { att: 1, add1: 1, ffn: 1, add2: 0 }, tween: 1500, linear: true, ms: 4200 },
-    { say: 'Add Δ_ffn onto x₁. Each layer only edits the stream; the next layer receives y.', state: { att: 1, add1: 1, ffn: 1, add2: 1 }, tween: 1300, ms: 4400 },
+    { say: 'Add Δ_att to the stream x. The residual wire carries the original x past attention.', state: { att: 1, add1: 1, ffn: 0, add2: 0 }, tween: 1300, ms: 4000 },
+    { say: 'Then normalize x₁ and run the feed-forward network on each token alone: d → d_ff → d.', state: { att: 1, add1: 1, ffn: 1, add2: 0 }, tween: 1500, linear: true, ms: 4200 },
+    { say: 'Add Δ_ffn to x₁. A layer only adds changes to the stream, and the next layer gets y.', state: { att: 1, add1: 1, ffn: 1, add2: 1 }, tween: 1300, ms: 4400 },
   ],
   draw({ att, add1, ffn, add2 }, { X, dAtt, x1, h, dFfn, y }) {
     let out = '';

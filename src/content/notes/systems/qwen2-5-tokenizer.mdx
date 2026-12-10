@@ -43,13 +43,13 @@ updated: 2026-12-10
 
 <TokenizerFlow tokenizer="qwen2-5" />
 
-Before any merge, Unicode is folded to NFC so equivalent characters share a byte sequence <Cite id="qwen2-5-tokenizer" where="tokenizer.json normalizer.type" />. The pre-tokenizer then cuts English contractions off, keeps at most one leading space on a word of letters, isolates every digit, and lets punctuation keep the line breaks after it. The Numbers tab is one token per digit because the split is `\p{N}`, never a run of digits.
+The same character can be written in Unicode in more than one way. NFC normalization converts these to one form first, so they become the same bytes <Cite id="qwen2-5-tokenizer" where="tokenizer.json normalizer.type" />. The pre-tokenizer then splits off English contractions and keeps at most one leading space on a word. It makes every digit its own piece, and lets punctuation keep the line breaks after it. The Numbers tab shows one token per digit, because the rule `\p{N}` matches a single digit, never a run.
 
 ## At a glance
 
 <Tokenizer id="qwen2-5" full />
 
-The report calls this a unified vocabulary across Qwen2.5 sizes, with control tokens expanded from 3 to 22 against earlier Qwen versions, including tool-call and fill-in-the-middle markers <Cite id="qwen2-5-report" where="§2" />.
+The report says all Qwen2.5 sizes share this vocabulary. It has 22 control tokens, up from 3 in earlier Qwen versions, including markers for tool calls and fill-in-the-middle <Cite id="qwen2-5-report" where="§2" />.
 
 ## Ids and embedding rows
 

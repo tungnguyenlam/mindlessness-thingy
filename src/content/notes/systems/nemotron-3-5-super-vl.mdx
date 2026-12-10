@@ -1,7 +1,7 @@
 ---
 title: "Nemotron 3.5 Super VL"
 kind: system
-summary: "NVIDIA's October 2026 vision-language model, 120B with 12B active. It keeps Nemotron 3 Super's hybrid backbone and adds a C-RADIO image encoder, one recursive MTP head, distillation from Ultra and an NVFP4 release."
+summary: "NVIDIA's vision-language model from October 2026 (120B, 12B active). It adds image input, one recursive MTP head and distillation from Ultra to Nemotron 3 Super."
 domains: [llm, moe, ssm, multimodal]
 prerequisites: [c-radio, vision-language-connector]
 builds_on: [nemotron-3-super]
@@ -12,11 +12,11 @@ status: draft
 updated: 2026-12-10
 ---
 
-The language backbone is [[nemotron-3-super]], unchanged. The config lists the same 88-layer pattern of Mamba-2, MoE and attention layers <Cite id="nemotron-3-5-super-vl-config" where="llm_config.layers_block_type" />. The tech report has no architecture section and defers to the Nemotron 3 Super report <Cite id="nemotron-3-5-report" where="§1" />. What is new is around the backbone: image and video input, the speculative-decoding head, a longer training pipeline, and how it's quantized for release.
+Nemotron 3.5 Super VL answers this question: how can a trained text model learn to read images and video, and be cheap to serve? It keeps the language backbone of [[nemotron-3-super]] unchanged. The config lists the same 88-layer pattern of Mamba-2, MoE and attention layers <Cite id="nemotron-3-5-super-vl-config" where="llm_config.layers_block_type" />. The tech report has no architecture section and defers to the Nemotron 3 Super report <Cite id="nemotron-3-5-report" where="§1" />. The new parts are around the backbone. There is image and video input, one drafting head for speculative decoding, more training stages and a quantized release.
 
 ## The whole model
 
-<ModelOverview model="nemotron-3-5-super-vl" caption="The language backbone, drawn from the data. It is Nemotron 3 Super's, layer for layer; the image path that feeds it is drawn further down." />
+<ModelOverview model="nemotron-3-5-super-vl" caption="The language backbone, drawn from the data. It matches Nemotron 3 Super layer for layer. The image path that feeds it is drawn further down." />
 
 <ModelSpec model="nemotron-3-5-super-vl" diff title="What the 3.5 VL data changes from Nemotron 3 Super" />
 
@@ -39,7 +39,7 @@ The language backbone is [[nemotron-3-super]], unchanged. The config lists the s
 
 <ArchDiagram
   title="Where images and video join the backbone"
-  caption="Images and video frames go through C-RADIO and a connector, then join the text tokens in one sequence. The MTP head drafts tokens and shares the output head with the main model. Click a block to open its note."
+  caption="Images and video frames pass through C-RADIO and a connector, then join the text tokens in one sequence. The MTP head drafts tokens and uses the same output head as the main model. Click a block to open its note."
   blocks={[
     { id: 'img', label: 'Image / video frames', sub: 'H × W pixels', role: 'activation', col: 0, row: 0 },
     { id: 'txt', label: 'Text tokens', sub: 'token ids', role: 'activation', col: 2, row: 0 },
@@ -62,24 +62,26 @@ The language backbone is [[nemotron-3-super]], unchanged. The config lists the s
   ]}
 />
 
-The base model is text-only. Vision joins during supervised fine-tuning: first a warm-up stage for the vision projector, then two SFT stages that train the language and vision parts together, on packed sequences of up to 524,288 tokens <Cite id="nemotron-3-5-report" where="§3.1" />.
+The backbone only understands tokens, so images must first be turned into tokens. The base model is text-only, and vision is added during supervised fine-tuning (SFT). A warm-up stage trains the vision projector. Then two SFT stages train the language and vision parts together, on packed sequences of up to 524,288 tokens <Cite id="nemotron-3-5-report" where="§3.1" />.
 
-The encoder is a [[c-radio]] vision transformer, a ViT-H with 16-pixel patches <Cite id="nemotron-3-5-super-vl-config" where="vision_config" />. A [[vision-language-connector]] turns its patch features into backbone tokens. The config gives `downsample_ratio: 0.5` and a 20480-wide projector, without naming the C-RADIO version or connector layers. The sibling Nemotron 3 Nano Omni uses the same 1024–13312 patch range with C-RADIOv4-H, 4× pixel-shuffle merging, MLP projectors, and a 3D convolution that folds every two video frames into one <Cite id="nemotron-3-nano-omni-report" where="§2" />.
+The encoder is a [[c-radio]] vision transformer, a ViT-H with 16-pixel patches <Cite id="nemotron-3-5-super-vl-config" where="vision_config" />. A [[vision-language-connector]] turns its patch features into backbone tokens. The config gives `downsample_ratio: 0.5` and a 20480-wide projector. It does not name the C-RADIO version or the connector layers.
+
+The related model Nemotron 3 Nano Omni uses the same 1024–13312 patch range with C-RADIOv4-H, 4× pixel-shuffle merging, MLP projectors, and a 3D convolution that folds every two video frames into one <Cite id="nemotron-3-nano-omni-report" where="§2" />.
 
 ### One MTP head, applied recursively
 
 <Scene
   name="nemotron-mtp-recursive"
   title="One recursive MTP head plus post-training boosting"
-  caption="Unlike Super 3's two MTP layers, 3.5 VL runs one head (1 attention + 1 MoE) recursively while sharing the main LM head. Re-fitting it after SFT, RL, and vision raises accepted length from 3.787 to 4.612 tokens at draft 7, T = 1."
+  caption="Super 3 was trained with two MTP layers. 3.5 VL applies one head (1 attention + 1 MoE layer) again and again, with the main LM head. Retraining it after SFT, RL and vision raises the accepted length from 3.787 to 4.612 tokens (draft 7, T = 1)."
 />
 
-Nemotron 3 Super was trained with two MTP layers. For 3.5, the team keeps the first head and applies it repeatedly to draft several tokens, using one attention layer, one MoE layer, and the shared main LM head <Cite id="nemotron-3-5-report" where="§1, §2.1, §4.7" />.
+A drafting head speeds up decoding by proposing tokens for the main model to check. Nemotron 3 Super was trained with two MTP layers. For 3.5, the team applies the first head repeatedly: one attention layer, one MoE layer and the shared main LM head <Cite id="nemotron-3-5-report" where="§1, §2.1, §4.7" />.
 
-The head gets a 100B-token warm-up with the backbone frozen, mixing earlier MTP steps as input rather than only the previous step. After post-training, "MTP boosting" retrains it against the final frozen backbone, lifting average accepted length at draft 7 and temperature 1 from 3.787 to 4.612 tokens <Cite id="nemotron-3-5-report" where="§3.7, Table 8" />. See [[mtp]] for the idea itself.
+The head first gets 100B tokens of training with a frozen backbone, mixing earlier MTP steps as input, not only the previous one. After post-training, "MTP boosting" retrains the head on the final, frozen backbone. At draft 7 and temperature 1, the average accepted length rises from 3.787 to 4.612 tokens <Cite id="nemotron-3-5-report" where="§3.7, Table 8" />. See [[mtp]] for the idea itself.
 
 <Callout type="pitfall">
-The sources disagree on whether Super 3's two MTP layers shared weights. The Super 3 report says they did (Table 1, §2.1.2). The 3.5 report calls them "two non-shared MTP heads" in §1, yet "shared-weight" in §3.1. The safe statement is the one above: 3.5 ships a single head, applied recursively.
+Sources disagree on whether Super 3's two MTP layers shared weights. The Super 3 report says they did (Table 1, §2.1.2). The 3.5 report calls them "two non-shared MTP heads" in §1, but "shared-weight" in §3.1. But 3.5 releases one head, applied recursively.
 </Callout>
 
 ### A longer pipeline after the base model
@@ -101,7 +103,7 @@ The sources disagree on whether Super 3's two MTP layers shared weights. The Sup
     Repositories, issue/PR pairs, diffs, CI logs and agent trajectories. The report says 65.4B tokens <Cite id="nemotron-3-5-report" where="§2.5" />. The model card says 67B <Cite id="nemotron-3-5-super-vl-card" where="Training Methodology" />.
   </Step>
   <Step title="6. Long-context recovery, 9B tokens">
-    Restores the million-token ability that step 5 damaged. See the pitfall below <Cite id="nemotron-3-5-report" where="§2.4" />.
+    Restores million-token ability that step 5 weakened (see below) <Cite id="nemotron-3-5-report" where="§2.4" />.
   </Step>
   <Step title="7. Vision, SFT, RL and distillation">
     Projector warm-up, two-stage joint SFT, then RL with verifiable rewards, RLHF, and multi-teacher on-policy distillation <Cite id="nemotron-3-5-report" where="§3" />.
@@ -112,14 +114,25 @@ The sources disagree on whether Super 3's two MTP layers shared weights. The Sup
 </Stepper>
 
 <Callout type="pitfall">
-Training at 256K after extending to 1M undoes part of the extension. After the software-engineering stage, RULER at 1M tokens fell from 79.9 to 33.5. The 9B-token recovery stage brought it back to 81.0 <Cite id="nemotron-3-5-report" where="§2.4" />. A context window set during training stays only as long as later stages keep exercising it.
+Training at 256K after extending to 1M undoes part of the extension. After the software-engineering stage, the score on the long-context test RULER at 1M tokens fell from 79.9 to 33.5. The 9B-token recovery stage brought it back to 81.0 <Cite id="nemotron-3-5-report" where="§2.4" />. Later stages must keep using a long context, or it is lost.
 </Callout>
 
 ### Released in 4 bits, unevenly
 
-The deployment checkpoint is quantized after training with mixed precision. The MoE and shared-expert matrix multiplies use [[nvfp4]]. Attention projections, Mamba linear layers and the LM head use FP8. The latent projections, C-RADIO, the connector, embeddings and the Mamba convolution stay in BF16. The KV cache is FP8, and the router runs in FP32. The Mamba state cache is FP16 with stochastic rounding, the same fix described in [[hybrid-ssm-attention]]. That averages 4.82 bits per parameter <Cite id="nemotron-3-5-report" where="§4.1, Table 12" />. Across 36 benchmarks, median accuracy recovery is 99.62% <Cite id="nemotron-3-5-report" where="Abstract, §4.1" />.
+Some parts lose too much accuracy in 4 bits, so formats differ by part:
 
-The report also explains why serving this model is cheap. The KV cache grows with sequence length while the Mamba state stays the same size, and LatentMoE ships latent vectors smaller than the hidden state between expert-parallel GPUs <Cite id="nemotron-3-5-report" where="§4, §5.2" />.
+| Part | Format |
+| --- | --- |
+| MoE and shared-expert GEMMs | [[nvfp4]] |
+| Attention projections, Mamba linear layers, LM head | FP8 |
+| Latent projections, C-RADIO, connector, embeddings, Mamba convolution | BF16 |
+| KV cache | FP8 |
+| Router | FP32 |
+| Mamba state cache | FP16 with stochastic rounding |
+
+The Mamba state fix is the one in [[hybrid-ssm-attention]]. The average is 4.82 bits per parameter <Cite id="nemotron-3-5-report" where="§4.1, Table 12" />. Across 36 benchmarks, the quantized model keeps a median of 99.62% of the accuracy <Cite id="nemotron-3-5-report" where="Abstract, §4.1" />.
+
+Serving is also cheap because only the KV cache grows with length, not the Mamba state. And LatentMoE sends latents, smaller than the hidden state, between expert-parallel GPUs <Cite id="nemotron-3-5-report" where="§4, §5.2" />.
 
 ## The family
 
@@ -133,4 +146,4 @@ The report also explains why serving this model is cheap. The KV cache grows wit
 
 Sizes are from <Cite id="nemotron-3-nano-report" where="§1" />, <Cite id="nemotron-3-super-report" where="§2.1" />, <Cite id="nemotron-3-ultra-report" where="Abstract" /> and <Cite id="nemotron-3-5-report" where="Abstract, §1, §2.2" />.
 
-For a different take on adding image input to a large MoE, compare [[deepseek-v4-1-flash]].
+[[deepseek-v4-1-flash]] adds image input to a large MoE in a different way.

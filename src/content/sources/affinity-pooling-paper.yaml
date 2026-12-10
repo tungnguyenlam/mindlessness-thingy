@@ -5,4 +5,4 @@ year: 2026
 url: https://arxiv.org/abs/2604.06871
 type: paper
 accessed: 2026-11-10
-notes: Training-free greedy adjacent speech token merging driven by adjacent cosine similarity thresholds, compressing redundant acoustic runs up to M_max tokens.
+notes: "Merges neighbouring speech tokens whose cosine similarity passes a threshold, with no training. It shortens redundant stretches of audio, with at most M_max tokens merged into one group."

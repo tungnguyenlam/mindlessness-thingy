@@ -12,7 +12,7 @@ status: draft
 updated: 2026-12-10
 ---
 
-Diffusion models learn by reversing a gradual noising process, and sampling means simulating that process step by step. Flow matching replaces the stochastic story with a fixed path: draw a noise point $x_0$ and a data point $x_1$, join them with a straight line, and train a network — typically a [[dit]] — to predict the velocity along it. Generation then becomes one ODE integration.
+Diffusion models learn to reverse a gradual, random noising process, and making a sample means going back through that process step by step. Flow matching uses a fixed path instead. Draw a noise point $x_0$ and a data point $x_1$, join them with a straight line, and train a network (typically a [[dit]]) to predict the velocity along the line. To generate, you then solve one ordinary differential equation (ODE): start at noise and keep following the velocity.
 
 <Scene
   name="flow-paths"
@@ -45,19 +45,19 @@ Diffusion models learn by reversing a gradual noising process, and sampling mean
 
 ## The straight path
 
-Nothing is simulated during training. The path is fixed in advance: sample $x_1$ from the data and $x_0$ from noise, and interpolate — this is the optimal-transport member of the paper's family of Gaussian paths <Cite id="flow-matching-paper" where="§4.1, Eqs. 20–23" />.
+To train on a path, the network needs to know where it should be at each time. Here the path is fixed in advance, so nothing has to be simulated. Sample $x_1$ from the data and $x_0$ from noise, then mix them. The paper calls this the optimal-transport path, one choice in its family of Gaussian paths <Cite id="flow-matching-paper" where="§4.1, Eqs. 20–23" />.
 
 $$
 x_t = (1 - t)\, x_0 + t\, x_1, \qquad u_t = \frac{d x_t}{d t} = x_1 - x_0
 $$
 
-$t$ runs from noise at $0$ to data at $1$. Along this line the velocity never turns: it is the same difference vector at every $t$ <Cite id="flow-matching-paper" where="§4.1, Fig. 2" />. So wherever the network lands on the line, the answer it owes is $x_1 - x_0$, and training is a plain regression:
+The time $t$ runs from $0$ (noise) to $1$ (data), $x_t$ is the point reached at time $t$, and $u_t$ is its velocity. The line is straight, so the velocity is the same difference vector at every $t$ <Cite id="flow-matching-paper" where="§4.1, Fig. 2" />. So at any point on the line the correct answer is $x_1 - x_0$. Training is then plain regression of the network $v_\theta$, with weights $\theta$, onto that answer:
 
 $$
 \mathcal{L}(\theta) = \mathbb{E}_{t,\, x_0,\, x_1}\; \left\| v_\theta(x_t, t) - (x_1 - x_0) \right\|^2
 $$
 
-The loss is the flow-matching objective <Cite id="flow-matching-paper" where="§3, Eq. 5; §4.1, Eq. 23" />.
+This loss is the flow-matching objective <Cite id="flow-matching-paper" where="§3, Eq. 5; §4.1, Eq. 23" />.
 
 ## A target that is always available
 
@@ -67,33 +67,33 @@ The loss is the flow-matching objective <Cite id="flow-matching-paper" where="§
   caption="Toy 2D data with two modes. Watch the thin arrows at x_t: each is one pair's exact target, and the bold arrow the network learns is their average, which points between the two modes."
 />
 
-The velocity that carries the whole noise distribution onto the whole data distribution is exactly what has to be learned, so it cannot be the training target. Flow matching trains on pairs instead: for a drawn pair the velocity is available in closed form, and the paper proves that regressing these conditional velocities gives the same gradients as regressing the marginal one <Cite id="flow-matching-paper" where="§3.2, Thm. 2" />. Training never simulates a forward process; it samples $t$, noise and data, and regresses <Cite id="flow-matching-paper" where="Abstract" />.
+What we want is one velocity field that moves all of the noise onto all of the data. We don't know that field, so it cannot be the training target. For a single pair, however, the velocity is simply $x_1 - x_0$. The paper proves that regressing onto these per-pair (conditional) velocities gives the same gradients as regressing onto the unknown overall (marginal) field <Cite id="flow-matching-paper" where="§3.2, Thm. 2" />. So training only samples $t$, noise and data, and regresses <Cite id="flow-matching-paper" where="Abstract" />.
 
 <Callout type="intuition">
-The network is never told which pair it is being shown. Each pair pulls its own line, and the field the network converges to is the average of all those pulls: at any point $x_t$ it points toward the data the training pairs had at that spot <Cite id="flow-matching-paper" where="§3.1, Thm. 1" />.
+The network is never told which pair a point came from. Many lines cross the same point with different velocities, so the best answer is their average. At any point $x_t$ the learned velocity therefore points toward the data of the pairs that passed through there <Cite id="flow-matching-paper" where="§3.1, Thm. 1" />.
 </Callout>
 
 ## Sampling
 
-At generation time there is no pair, only a noise draw. The learned field defines an ODE, and generation is integrating it from the noise end to the data end <Cite id="flow-matching-paper" where="§6.2" />.
+At generation time there is no pair, only a noise draw. We get a sample by following the learned velocity field from $t = 0$ to $t = 1$, which means solving its ODE <Cite id="flow-matching-paper" where="§6.2" />.
 
 <Stepper title="One sample, integrated in Euler steps">
   <Step title="Draw the starting point">
-    Sample $x \sim \mathcal{N}(0, I)$ at $t = 0$ — the noise end of the path.
+    Sample $x \sim \mathcal{N}(0, I)$ at $t = 0$, the noise end of the path.
   </Step>
   <Step title="Take one step">
     Evaluate the field, then move $x \leftarrow x + h\, v_\theta(x, t)$ and $t \leftarrow t + h$ for a step size $h$.
   </Step>
   <Step title="Repeat to the data end">
-    After a handful of steps $t$ reaches $1$ and $x$ is the sample. Any ODE solver — midpoint, adaptive — swaps in for Euler at the same cost per evaluation.
+    After a handful of steps $t$ reaches $1$ and $x$ is the sample. Euler can be replaced by any ODE solver, such as midpoint or an adaptive one, and each network evaluation costs the same.
   </Step>
 </Stepper>
 
-Because the straight path keeps one direction, trajectories do not overshoot and backtrack the way diffusion paths can <Cite id="flow-matching-paper" where="§4.1, Fig. 3" />, and the paper reports that its OT-path models reach the same numerical error as diffusion models with roughly 60% of the function evaluations <Cite id="flow-matching-paper" where="§6.2, Fig. 7" />.
+Fewer steps are possible because a straight path keeps one direction. Diffusion paths, in contrast, can overshoot and then come back <Cite id="flow-matching-paper" where="§4.1, Fig. 3" />, and the paper reports that its OT-path models reach the same numerical error as diffusion models with roughly 60% of the function evaluations <Cite id="flow-matching-paper" where="§6.2, Fig. 7" />.
 
 ## What it costs
 
-The path is chosen, not learned: whatever path is fixed is the one the network is trained to follow. The paper's own ablation shows the choice matters — with the same objective and architecture, the straight OT path beats diffusion paths on likelihood, sample quality and solver cost <Cite id="flow-matching-paper" where="§6.1, Table 1" />. Sampling is deterministic, so a solver that is too coarse shows up directly in the sample. The counts below are what the paper's adaptive solver needed at a 1e-5 tolerance <Cite id="flow-matching-paper" where="§6" />.
+The path is chosen by hand, not learned, and the network is trained to follow whatever was chosen. The paper's ablation shows that this choice matters. With the same objective and architecture, the straight optimal-transport (OT) path beats diffusion paths on likelihood, sample quality and solver cost <Cite id="flow-matching-paper" where="§6.1, Table 1" />. Sampling adds no randomness after the first draw, so errors from steps that are too large appear directly in the sample. The table counts how often the paper's adaptive solver had to call the network at a 1e-5 error tolerance <Cite id="flow-matching-paper" where="§6" />.
 
 <Spec
   title="Function evaluations to generate one sample"

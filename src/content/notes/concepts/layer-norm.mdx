@@ -9,10 +9,10 @@ contrasts_with: []
 related: [transformer-block, adaln]
 sources: [layernorm-paper, batchnorm-paper, rmsnorm-paper, pre-ln-paper, attention-is-all-you-need, gpt2-paper, deepseek-v3-report, lfm2-report]
 status: draft
-updated: 2026-10-29
+updated: 2026-12-10
 ---
 
-Watch what LayerNorm does to the numbers of three tokens.
+A deep network passes each token's numbers through many layers, and their size can drift a long way. Layers work badly when their input is far too large or too small. LayerNorm resets the size before it is read. Watch what it does to the numbers of three tokens.
 
 <NormLab
   view="steps"
@@ -55,7 +55,7 @@ Each layer of a [[transformer-block]] adds its output onto the stream it was giv
 
 The size matters because the next layer's operations are tuned to a size. An attention score is a dot product of a query and a key, so it grows with the square of the numbers' size. Once the scores are large, softmax gives almost all the weight to one token, and small changes to the input barely move the output. The layer has stopped learning anything useful from most tokens. Ba et al. introduced LayerNorm to keep these sizes steady and make training faster and more stable <Cite id="layernorm-paper" where="§1" />.
 
-Where the norm sits also matters. The original Transformer adds first and normalizes after (**post-norm**) <Cite id="attention-is-all-you-need" where="§3.1" />. GPT-2 moved the norm to the input of each sub-layer (**pre-norm**) <Cite id="gpt2-paper" where="§2.3" />. With post-norm, the gradients near the output are large at the start of training, so it needs a learning-rate warm-up. Pre-norm keeps them well behaved and can train without one <Cite id="pre-ln-paper" where="§3" />. The price, visible in the chart, is that the pre-norm stream itself still grows slowly, because the norm only touches what each sub-layer reads.
+Where the norm sits also matters. The original Transformer adds first and normalizes after (**post-norm**) <Cite id="attention-is-all-you-need" where="§3.1" />. GPT-2 moved the norm to the input of each sub-layer (**pre-norm**) <Cite id="gpt2-paper" where="§2.3" />. With post-norm, the gradients near the output are large at the start of training, so it needs a learning-rate warm-up. Pre-norm keeps them well behaved and can train without one <Cite id="pre-ln-paper" where="§3" />. The chart also shows what pre-norm does not fix. The stream itself still grows slowly, because the norm only changes the copy that each sub-layer reads.
 </Words>
 
 ## LayerNorm, BatchNorm or RMSNorm

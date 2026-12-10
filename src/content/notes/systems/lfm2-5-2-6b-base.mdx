@@ -9,10 +9,10 @@ contrasts_with: []
 related: [lfm2-5-1-2b-instruct, lfm2-5-2-6b]
 sources: [lfm2-5-2-6b-base-card, lfm2-5-2-6b-base-config, lfm2-5-2-6b-blog, lfm2-report]
 status: draft
-updated: 2026-11-19
+updated: 2026-12-10
 ---
 
-LFM2.5-2.6B-Base is the pretrained 2.6B hybrid that [[lfm2-5-2-6b]] is post-trained from. It is still [[hybrid-conv-attention]], but deeper than the 16-layer 350M/1.2B models: 22 [[gated-short-conv]] blocks and 8 [[gqa]] blocks <Cite id="lfm2-5-2-6b-base-card" where="Number of layers" />. Pretraining is about 34T tokens, the vocabulary is doubled to 128K, and mid-training extends context to 128K <Cite id="lfm2-5-2-6b-blog" />. The card is for further fine-tuning, not chat out of the box <Cite id="lfm2-5-2-6b-base-card" />.
+The 16-layer 350M and 1.2B models have limited depth, context and vocabulary. LFM2.5-2.6B-Base is a deeper [[hybrid-conv-attention]] stack, with 22 [[gated-short-conv]] and 8 [[gqa]] blocks <Cite id="lfm2-5-2-6b-base-card" where="Number of layers" />. Pre-training uses about 34T tokens, the vocabulary is doubled to 128K, and mid-training extends the context to 128K <Cite id="lfm2-5-2-6b-blog" />. The model is meant for further fine-tuning, not for chat <Cite id="lfm2-5-2-6b-base-card" />. [[lfm2-5-2-6b]] is post-trained from it.
 
 ## The whole model
 
@@ -27,19 +27,19 @@ LFM2.5-2.6B-Base is the pretrained 2.6B hybrid that [[lfm2-5-2-6b]] is post-trai
 
 <ModelSpec model="lfm2-5-2-6b-base" />
 
-`layer_types` places the 8 attention layers at indices 2, 5, 9, 13, 17, 21, 24, 27 — every two or three convolutions, not a block of attention at the end <Cite id="lfm2-5-2-6b-base-config" where="layer_types" />. Feed-forward width 10752 matches LFM2-2.6B in the original report <Cite id="lfm2-report" where="Table 1" />.
+`layer_types` places the 8 attention layers at indices 2, 5, 9, 13, 17, 21, 24, 27. Attention is therefore spread through the stack, every two or three convolutions, instead of grouped at the end <Cite id="lfm2-5-2-6b-base-config" where="layer_types" />. Feed-forward width 10752 matches LFM2-2.6B in the original report <Cite id="lfm2-report" where="Table 1" />.
 
 <Callout type="pitfall">
-The card lists context 131,072. This Base config has `max_position_embeddings: 128000`; the post-trained [[lfm2-5-2-6b]] config has 131072. Prefer the card for the supported window, and do not assume the two configs agree.
+The card lists a context of 131,072. This Base config has `max_position_embeddings: 128000`, while the post-trained [[lfm2-5-2-6b]] config has 131072. Prefer the card for the supported window, and do not assume the two configs agree.
 </Callout>
 
 ## What is new
 
 ### Deeper stack, bigger vocab, 128K context
 
-The 16-layer models stop at 6 attention blocks and a 65,536-token vocabulary. Base adds two attention blocks and twelve convolution blocks, trains on 34T tokens, and doubles the tokenizer to 128K by extending the existing vocabulary in place rather than retraining from scratch — the same procedure used for LFM2.5-8B-A1B <Cite id="lfm2-5-2-6b-blog" />. Mid-training includes a dedicated 128K context-extension phase <Cite id="lfm2-5-2-6b-blog" />. [[rope]] θ is $10^7$ here versus $10^6$ on the 1.2B configs <Cite id="lfm2-5-2-6b-base-config" where="rope_parameters.rope_theta" />.
+The 16-layer models have 6 attention blocks and a 65,536-token vocabulary. Base adds two attention blocks and twelve convolution blocks, and pre-trains on about 34T tokens. It doubles the vocabulary to 128K by extending the existing tokenizer instead of training a new one, as LFM2.5-8B-A1B does <Cite id="lfm2-5-2-6b-blog" />. Mid-training has a separate phase that extends the context to 128K <Cite id="lfm2-5-2-6b-blog" />. The [[rope]] base θ is $10^7$ here and $10^6$ in the 1.2B configs <Cite id="lfm2-5-2-6b-base-config" where="rope_parameters.rope_theta" />.
 
-Original LFM2-2.6B was a 32K-context dense model <Cite id="lfm2-report" where="Table 1, §2.2" />. The 2.5 Base checkpoint is that depth and width with the longer window and the larger vocabulary.
+Original LFM2-2.6B was a 32K-context dense model <Cite id="lfm2-report" where="Table 1, §2.2" />. LFM2.5-2.6B-Base keeps that depth and width, and adds the longer context and larger vocabulary.
 
 ## Tokenizer
 

@@ -40,7 +40,7 @@ export default {
       ms: 4000,
     },
     {
-      say: 'The softmax of what is left: two gates that add up to one, and exact zeros everywhere else.',
+      say: 'Softmax over the rest gives two gates that add up to 1. All other gates are exactly 0.',
       state: { mask: 1, gate: 1, dense: 0, run: 0 },
       ms: 4200,
     },

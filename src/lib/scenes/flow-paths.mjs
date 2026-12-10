@@ -75,9 +75,9 @@ export default {
   },
   beats: [
     { say: 'Pair each noise point x₀ on the left with a data point x₁ on the right.', state: { t: 0, all: 0, vec: 0, ode: 0, s: 0 }, from: { t: 0, all: 0, vec: 0, ode: 0, s: 0 }, tween: 700 },
-    { say: 'Join them with a straight line x_t = (1 − t)x₀ + t x₁. The target velocity x₁ − x₀ never turns.', state: { t: 0.48, all: 0, vec: 0, ode: 0, s: 0 }, tween: 1800, linear: true, ms: 4200 },
+    { say: 'Join them with a straight line x_t = (1 − t)x₀ + t x₁. The target velocity x₁ − x₀ is constant.', state: { t: 0.48, all: 0, vec: 0, ode: 0, s: 0 }, tween: 1800, linear: true, ms: 4200 },
     { say: 'Across many pairs, lines cross. The network sees only (x_t, t) and learns the average velocity field.', state: { t: 0.48, all: 1, vec: 1, ode: 0, s: 0 }, tween: 1300, ms: 4200 },
-    { say: 'To sample, draw fresh noise at t = 0 and step forward along that velocity field in a few Euler steps.', state: { t: 0.48, all: 0.2, vec: 1, ode: 1, s: 1 }, from: { t: 0.48, all: 0.2, vec: 1, ode: 1, s: 0 }, tween: 2600, linear: true, ms: 4600 },
+    { say: 'To sample, draw new noise at t = 0 and follow the field for a few Euler steps.', state: { t: 0.48, all: 0.2, vec: 1, ode: 1, s: 1 }, from: { t: 0.48, all: 0.2, vec: 1, ode: 1, s: 0 }, tween: 2600, linear: true, ms: 4600 },
   ],
   draw({ t, all, vec, ode, s }, { pairs, grid, trajs }) {
     let out = '';

@@ -11,15 +11,15 @@ export default {
       state: { cut: 0, narrow: 0, distill: 0, hot: 'start' },
     },
     {
-      say: 'LFM2.5-230M drops only two convolution layers, keeping all 6 GQA layers (KV cache count stays 6).',
+      say: 'LFM2.5-230M drops two conv layers. All 6 GQA layers stay, so there are still 6 KV caches.',
       state: { cut: 1, narrow: 0, distill: 0, hot: 'drop' },
     },
     {
-      say: 'SwiGLU FFN width shrinks 44% from 4,608 to 2,560 while hidden size and heads stay unchanged.',
+      say: 'The FFN shrinks 44%, from 4,608 to 2,560. Hidden size and heads do not change.',
       state: { cut: 1, narrow: 1, distill: 0, hot: 'ffn' },
     },
     {
-      say: 'After 19T pretraining tokens, SFT distillation from 350M, DPO, and multi-domain RL finish the model.',
+      say: 'After 19T tokens: SFT distillation from the 350M model, then DPO and multi-domain RL.',
       state: { cut: 1, narrow: 1, distill: 1, hot: 'distill' },
     },
   ],

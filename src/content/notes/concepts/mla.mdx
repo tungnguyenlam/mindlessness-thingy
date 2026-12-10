@@ -9,10 +9,10 @@ contrasts_with: [mqa]
 related: []
 sources: [deepseek-v2-report, deepseek-v3-config]
 status: draft
-updated: 2026-11-12
+updated: 2026-12-10
 ---
 
-[[gqa]] shrinks the [[kv-cache]] by keeping fewer key/value heads. Multi-head latent attention (MLA), introduced in [[deepseek-v2]], takes a different route: keep all the heads, but don't store their keys and values at all. Store one compressed vector per token and rebuild the keys and values from it on the fly <Cite id="deepseek-v2-report" where="§2.1" />.
+[[gqa]] shrinks the [[kv-cache]] by keeping fewer key/value heads. Multi-head latent attention (MLA), introduced in [[deepseek-v2]], does something different. It keeps all the query heads, but does not store keys and values at all. Store one compressed vector per token and rebuild the keys and values from it on the fly <Cite id="deepseek-v2-report" where="§2.1" />.
 
 ## The idea in one picture
 
@@ -25,7 +25,7 @@ updated: 2026-11-12
 ## Low-rank joint compression
 
 <ShapeFlow
-  title="Per token: squeeze, cache, expand"
+  title="Per token: compress, cache, expand"
   steps={[
     { label: 'Hidden state h_t', shape: ['d'], role: 'activation' },
     { label: 'Latent c^KV_t', shape: ['d_c'], role: 'cache', op: 'W^DKV', link: 'kv-cache', note: 'the only part cached' },
@@ -34,7 +34,7 @@ updated: 2026-11-12
   caption="The width that matters for memory is the cached one: d_c instead of 2·n_h·d_h per token per layer."
 />
 
-For each token, a down-projection squeezes the hidden state into a small latent $c^{KV}_t$ of width $d_c$, much smaller than $n_h d_h$. Two up-projections recover per-head keys and values from it:
+For each token, a down-projection compresses the hidden state $h_t$ (width $d$) into a small latent $c^{KV}_t$. Its width $d_c$ is much smaller than $n_h d_h$, the number of heads times the head dimension. Two up-projections recover per-head keys and values from it:
 
 $$
 c^{KV}_t = W^{DKV} h_t, \qquad k^C_t = W^{UK} c^{KV}_t, \qquad v^C_t = W^{UV} c^{KV}_t
@@ -73,12 +73,12 @@ Only $c^{KV}_t$ goes into the cache. Keys and values are a deterministic functio
 />
 
 <Callout type="intuition">
-Keys and values for all 128 heads are highly redundant: they are all linear functions of the same hidden state. MLA bets that a few hundred numbers are enough to capture what the heads actually need, and learns the compression end to end instead of fixing it by dropping heads.
+Keys and values for all 128 heads are highly redundant: they are all linear functions of the same hidden state. MLA assumes that a few hundred numbers are enough to hold what the heads need. The model learns this compression during training, instead of compressing by dropping heads.
 </Callout>
 
 ## The absorption trick
 
-Rebuilding every past token's keys at every step would cost a lot of compute. It doesn't have to happen. The attention score for head $i$ is
+Rebuilding every past token's keys at every step would cost a lot of compute. MLA avoids this by reordering the matrix products. The attention score between query token $t$ and past token $j$ in head $i$ is
 
 $$
 q_{t,i}^\top k^C_{j,i} = q_{t,i}^\top W^{UK}_i c^{KV}_j = \big(W^{UK\top}_i q_{t,i}\big)^\top c^{KV}_j
@@ -88,9 +88,9 @@ so $W^{UK}$ can be multiplied into the query side once, and the query is then co
 
 ## Why RoPE needs a side channel
 
-[[rope]] rotates queries and keys by an angle that depends on position. That rotation sits between $q$ and $W^{UK}$, and since it changes with position, it can't be folded into a fixed matrix. Applying RoPE to the rebuilt keys would break the absorption trick.
+[[rope]] rotates queries and keys by an angle that depends on position. The rotation would sit between $q$ and $W^{UK}$. It changes with position, so it can't be folded into a fixed matrix, and rotating the rebuilt keys would break the absorption trick.
 
-MLA's fix is decoupled RoPE: position goes through a separate, small channel. Each head gets an extra query part $q^R_{t,i}$, and all heads share one extra key $k^R_t = \operatorname{RoPE}(W^{KR} h_t)$ of width $d_h^R$. The full key for head $i$ is the concatenation $[k^C_{t,i}; k^R_t]$. The shared RoPE key is cached alongside the latent <Cite id="deepseek-v2-report" where="§2.1.3" />.
+MLA's fix is decoupled RoPE, which sends position through a separate, small channel. Each head gets an extra query part $q^R_{t,i}$, and all heads share one extra key $k^R_t = \operatorname{RoPE}(W^{KR} h_t)$ of width $d_h^R$. The full key for head $i$ is the concatenation $[k^C_{t,i}; k^R_t]$. The shared RoPE key is cached alongside the latent <Cite id="deepseek-v2-report" where="§2.1.3" />.
 
 <Stepper title="One decoding step with MLA">
   <Step title="Compress the new token">
@@ -148,5 +148,5 @@ Per token per layer, MLA caches $d_c + d_h^R$ elements. In DeepSeek-V2, $d_c = 4
 />
 
 <Callout type="pitfall">
-Queries are compressed too (the query latent above), but that is for saving activation memory during training. It has nothing to do with the KV cache, which only depends on $d_c$ and $d_h^R$.
+Queries are compressed too (see the query latent width in the table above), but only to save activation memory during training. It has nothing to do with the KV cache, which only depends on $d_c$ and $d_h^R$.
 </Callout>

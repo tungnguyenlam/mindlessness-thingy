@@ -36,19 +36,19 @@ export default {
       ms: 3000,
     },
     {
-      say: 'Pass 1: naive looping adds full updates; a gated loop writes conservatively first.',
+      say: 'Pass 1: the plain loop writes the full output. The gated loop mixes in only part of it.',
       state: { k: 1 },
       tween: 1000,
       ms: 3200,
     },
     {
-      say: 'Pass 2: naive norms keep growing toward saturation, while gated norms stay inside bounds.',
+      say: 'Pass 2: the plain loop’s norm keeps growing. The gated norm stays in range.',
       state: { k: 2 },
       tween: 1000,
       ms: 3400,
     },
     {
-      say: 'Pass 3: naive states blow past the trained scale; gated states refine direction without exploding.',
+      say: 'Pass 3: the plain state is far above the trained scale. The gated state changes direction safely.',
       state: { k: 3 },
       tween: 1000,
       ms: 3800,

@@ -9,10 +9,10 @@ contrasts_with: []
 related: [kv-cache]
 sources: [attention-is-all-you-need, deepseek-v2-report]
 status: draft
-updated: 2026-11-12
+updated: 2026-12-10
 ---
 
-Attention lets every token look at every earlier token and pull in a weighted mix of their information. Multi-head attention (MHA) does this several times in parallel with different learned projections, then stitches the results together. It is the baseline that [[mqa]], [[gqa]] and [[mla]] all modify.
+Attention lets every token look at every earlier token and pull in a weighted mix of their information. Multi-head attention (MHA) does this several times in parallel with different learned projections, then joins the results. It is the baseline that [[mqa]], [[gqa]] and [[mla]] all modify.
 
 ## The idea in one picture
 
@@ -46,13 +46,13 @@ Attention lets every token look at every earlier token and pull in a weighted mi
   ]}
 />
 
-Each token's hidden vector $h_t \in \mathbb{R}^d$ is projected three ways: a query (what am I looking for?), a key (what do I contain?), and a value (what do I hand over if picked?).
+The hidden vector $h_t \in \mathbb{R}^d$ of token $t$ has width $d$, the hidden size. It is projected three ways into vectors of width $d_h$, the head dimension: a query (what am I looking for?), a key (what do I contain?), and a value (what do I hand over if picked?).
 
 $$
 q_t = W^Q h_t, \quad k_t = W^K h_t, \quad v_t = W^V h_t
 $$
 
-The output for token $t$ is a softmax-weighted sum of values, where the weights come from how well its query matches every key up to and including position $t$:
+The output for token $t$ is a weighted sum of values. The weights come from how well its query matches every key up to and including position $t$, passed through a softmax:
 
 $$
 o_t = \sum_{j \le t} \operatorname{softmax}_j\!\left(\frac{q_t^\top k_j}{\sqrt{d_h}}\right) v_j
@@ -68,11 +68,11 @@ $$
   caption="A language model generates left to right, so token t may only read keys at positions up to t (the decoder mask). The original Transformer's encoder reads in both directions."
 />
 
-Dividing by $\sqrt{d_h}$ keeps the dot products from growing with head size, which would otherwise push the softmax into a near one-hot regime with tiny gradients <Cite id="attention-is-all-you-need" where="§3.2.1" />.
+Dot products tend to grow as $d_h$ grows. Large scores make the softmax put almost all its weight on one token, where gradients are tiny. Dividing by $\sqrt{d_h}$ prevents this <Cite id="attention-is-all-you-need" where="§3.2.1" />.
 
 ## Many heads
 
-With $n_h$ heads, each head gets its own $W^Q_i, W^K_i, W^V_i$ that project down to a smaller head dimension $d_h$, usually $d_h = d / n_h$. The heads run independently, their outputs are concatenated back to width $n_h d_h$, and a final projection $W^O$ mixes them.
+With $n_h$ heads, each head $i$ gets its own $W^Q_i, W^K_i, W^V_i$ that project down to the head dimension $d_h$, usually $d_h = d / n_h$. The heads run independently, their outputs are concatenated back to width $n_h d_h$, and a final projection $W^O$ mixes them.
 
 <ArchDiagram
   title="Multi-head attention for one token"
@@ -106,14 +106,14 @@ With $n_h$ heads, each head gets its own $W^Q_i, W^K_i, W^V_i$ that project down
 />
 
 <Callout type="intuition">
-One head might learn to attend to the previous token, another to the subject of the sentence, another to a matching bracket. Splitting the width into heads lets the layer keep several such patterns at once instead of averaging them into one blurry distribution.
+One head might learn to attend to the previous token, another to the subject of the sentence, another to a matching bracket. Splitting the width into heads lets the layer keep several such patterns at once instead of averaging them into one mixed set of weights.
 </Callout>
 
 ## Why later variants exist
 
-The compute in MHA is fine on modern hardware. The problem shows up during generation: every key and value vector for every head, layer and past token has to stay in memory so the next token can attend to it. That store is the [[kv-cache]], and for MHA it grows with $2 \cdot n_h \cdot d_h$ numbers per token per layer.
+Modern hardware handles the arithmetic of MHA well. The problem appears during generation, because every key and value vector for every head, layer and past token has to stay in memory for later tokens to attend to. That store is the [[kv-cache]], and for MHA it grows with $2 \cdot n_h \cdot d_h$ numbers per token per layer.
 
-Every variant on the path from here to [[mla]] is an answer to the same question: how few numbers per token can we keep while attention still works as well?
+The variants from here to [[mla]] all answer the same question. How few numbers per token can we keep while attention still works as well?
 
 <Calc
   title="Numbers cached per token per layer"
@@ -134,7 +134,7 @@ Every variant on the path from here to [[mla]] is an answer to the same question
   note="Defaults use DeepSeek-V2's attention shape: 128 heads of dimension 128, latent width 512, RoPE key width 64 (DeepSeek-V2 report, §3.1.2). The GQA group count is illustrative. Multiply by layers and by bytes per element for the full cache."
 />
 
-With DeepSeek-V2's shape, MLA stores what GQA with 2.25 groups would <Cite id="deepseek-v2-report" where="§2.1.4, Table 1" />.
+With DeepSeek-V2's shape, MLA stores as many numbers as GQA with 2.25 groups would <Cite id="deepseek-v2-report" where="§2.1.4, Table 1" />.
 
 | Variant | What is stored per token per layer | Idea |
 | --- | --- | --- |

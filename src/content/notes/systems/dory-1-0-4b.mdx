@@ -1,7 +1,7 @@
 ---
 title: "Dory 1.0-4B"
 kind: system
-summary: "NVIDIA's 4B looped (latent-recurrent) normalized-GPT model. It runs an 8-layer input block, a 20-layer recurrent block for 1, 2, or 4 elastic loops, and an 8-layer output block, with optional last-loop KV caching."
+summary: "NVIDIA's 4B looped model. The user picks how many times the middle 20 layers run (1, 2 or 4), and an optional mode keeps the KV cache from growing with the number of loops."
 domains: [llm, architecture]
 prerequisites: [looped-transformer, nvfp4, kv-cache]
 builds_on: [looped-transformer]
@@ -12,23 +12,23 @@ status: draft
 updated: 2026-12-10
 ---
 
-Dory 1.0-4B is a 4B-parameter [[looped-transformer]] built on a normalized-GPT (nGPT) backbone with interleaved sliding-window attention and full attention <Cite id="dory-1-0-4b-card" where="Model Summary" />. Its two main ideas are **elastic inference depth** (1, 2, or 4 loops from a single checkpoint) and **last-loop KV caching** to keep context memory flat as loops increase <Cite id="dory-1-0-4b-card" where="Highlights" />.
+Dory 1.0-4B is a [[looped-transformer]] with 4B parameters: it gets extra depth by running some layers several times. That raises two problems. How many loops should it run, and how large does the KV cache become? Its backbone is a normalized GPT (nGPT) that mixes sliding-window attention with full attention <Cite id="dory-1-0-4b-card" where="Model Summary" />. It answers the two problems with **elastic inference depth** (1, 2 or 4 loops from one checkpoint) and **last-loop KV caching**, which keeps context memory constant as loops increase <Cite id="dory-1-0-4b-card" where="Highlights" />.
 
 ## The whole model
 
-<ModelOverview model="dory-1-0-4b" caption="The 36 stored blocks, drawn from the config and the weights. The view draws each block once, so its KV cache per token is a rough guide only: three of every four layers keep just a 1,024-token window, and in per-loop mode the middle 20 keep one cache per loop (next section)." />
+<ModelOverview model="dory-1-0-4b" caption="The 36 stored blocks, drawn from the config and the weights. Each block is drawn once, so treat its KV cache per token as a rough guide. Three of every four layers keep only a 1,024-token window, and in per-loop mode the middle 20 keep one cache per loop (see the next section)." />
 
 <ModelSpec model="dory-1-0-4b" />
 
-Two details show up only in the weights. Every attention layer has a gate projection on its output, and the feed-forward is gated (SwiGLU) <Cite id="dory-1-0-4b-weights" where="mixer.g_proj, gate_proj" />. Three of every four attention layers use a 1,024-token sliding window; the fourth reads the whole context <Cite id="dory-1-0-4b-config" where="layer_types, sliding_window" />.
+Two details can only be seen in the released weights. Every attention layer has a gate on its output, and the feed-forward block is gated (SwiGLU) <Cite id="dory-1-0-4b-weights" where="mixer.g_proj, gate_proj" />. Three of every four attention layers use a 1,024-token sliding window; the fourth reads the whole context <Cite id="dory-1-0-4b-config" where="layer_types, sliding_window" />.
 
 ## Elastic loop stack
 
-Dory divides its 36 physical layers into three blocks: an 8-layer Input block ($I$), a 20-layer Recurrent block ($R$), and an 8-layer Output block ($O$) <Cite id="dory-1-0-4b-card" where="Looped LM architecture" />. The input representation is reinjected into $R$ on every pass, and the operator chooses $K \in \{1, 2, 3, 4\}$ at inference time without retraining <Cite id="dory-1-0-4b-card" where="Choosing the Loop Count" />.
+Not every layer needs to loop. Dory divides its 36 stored layers into three blocks: an 8-layer Input block ($I$), a 20-layer Recurrent block ($R$), and an 8-layer Output block ($O$) <Cite id="dory-1-0-4b-card" where="Looped LM architecture" />. On every pass, the input representation is added back into $R$. The user chooses the number of loops, $K \in \{1, 2, 3, 4\}$, at inference time without retraining <Cite id="dory-1-0-4b-card" where="Choosing the Loop Count" />.
 
 <ArchDiagram
   title="Dory 1.0-4B elastic loop stack"
-  caption="8 Input layers feed a 20-layer Recurrent block applied K times (default K = 2, giving 56 effective layers), followed by 8 Output layers."
+  caption="8 input layers feed a 20-layer recurrent block that runs K times, followed by 8 output layers. The default K = 2 gives 56 effective layers."
   blocks={[
     { id: 'in', label: 'Input block I', sub: 'L_in · once', role: 'weight', col: 0, row: 0 },
     { id: 'inj', label: 'Input reinjection', sub: 'every loop', role: 'route', col: 1, row: 0 },
@@ -45,11 +45,11 @@ Dory divides its 36 physical layers into three blocks: an 8-layer Input block ($
   ]}
 />
 
-NVIDIA recommends 2 loops as the default because most of the accuracy gain arrives on the second pass—for example, SWE-bench Verified rises from 50.3% at 1 loop to 59.5% at 2 loops and 61.8% at 4 loops—while solving tasks in fewer generated output tokens <Cite id="dory-1-0-4b-card" where="Benchmarks, Quick Start Guide" />.
+How many loops are worth it? NVIDIA recommends 2 as the default, because the second pass gives most of the gain. On SWE-bench Verified, the score is 50.3% with 1 loop, 59.5% with 2 and 61.8% with 4. More loops also solve tasks with fewer output tokens <Cite id="dory-1-0-4b-card" where="Benchmarks, Quick Start Guide" />.
 
 ## Last-loop KV caching and specifications
 
-Standard looping stores a separate [[kv-cache]] for every pass, multiplying context VRAM by $K$. Dory supports a `last_loop` mode where each recurrent attention layer overwrites its previous pass's keys and values in place, holding KV memory at the 1-loop size for any loop count with accuracy close to `per_loop` mode <Cite id="dory-1-0-4b-card" where="Reducing the KV Cache Memory Overhead" />.
+Standard looping stores a separate [[kv-cache]] for every pass, so the GPU memory for context is multiplied by $K$. Dory also has a `last_loop` mode. Each recurrent attention layer then overwrites the keys and values of the previous pass. KV memory stays at the size of one loop for any $K$, and accuracy is close to the `per_loop` mode <Cite id="dory-1-0-4b-card" where="Reducing the KV Cache Memory Overhead" />.
 
 <Spec
   title="Looping and training facts the model data has no field for"

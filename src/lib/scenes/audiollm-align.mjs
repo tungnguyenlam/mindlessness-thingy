@@ -46,19 +46,19 @@ export default {
   },
   beats: [
     {
-      say: '100 Hz log-mel frames pass through three kernel-3 stride-2 conv stages (15-frame window) into 12.5 Hz tokens.',
+      say: 'Three stride-2 convs turn 100 Hz log-mel frames into 12.5 Hz tokens. Each token sees 15 frames.',
       state: { rf: 1, match: 1, curve: 0.85, merge: 0.75 },
     },
     {
-      say: 'Default init makes audio vectors 20× louder than text embeddings (18.5 vs 0.89); match_emb + split grad clip aligns them.',
+      say: 'By default, audio vectors are 20× larger than text embeddings. match_emb and split gradient clipping fix this.',
       state: { rf: 0.7, match: 1, curve: 0.85, merge: 0.75 },
     },
     {
-      say: 'Short-conv layers L0–L1 act as an implicit encoder: adjacent audio cosine similarity climbs from 0.29 to 0.53.',
+      say: 'Short convs L0–L1 act as an audio encoder: neighbour cosine similarity rises from 0.29 to 0.53.',
       state: { rf: 0.7, match: 0.85, curve: 1, merge: 0.85 },
     },
     {
-      say: 'Merging at layer k = 2 (cos ≥ 0.70) compresses steady spans before all 6 GQA layers, reaching 39.35% dev WER.',
+      say: 'At layer k = 2, neighbours with cos ≥ 0.70 merge before all 6 GQA layers. Dev WER: 39.35%.',
       state: { rf: 0.7, match: 0.85, curve: 1, merge: 1 },
     },
   ],

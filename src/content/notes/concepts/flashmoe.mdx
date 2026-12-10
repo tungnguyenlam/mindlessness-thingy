@@ -9,10 +9,12 @@ contrasts_with: []
 related: [kv-cache, deepseek-moe, aux-loss-free-balancing]
 sources: [flashmoe-paper, belady-1966-paper, fiddler-paper, daop-paper, olmoe-paper, qwen3-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-A [[moe]] layer cuts compute per token by running only $K_r$ of its $N_r$ routed experts, but all $N_r$ expert weight matrices still have to live somewhere. Prior offloading frameworks such as Fiddler <Cite id="fiddler-paper" /> and DAOP <Cite id="daop-paper" /> park inactive experts in system DRAM, which fails on edge desktops where 16 to 64 GB of RAM cannot hold models like Qwen3-30B-A3B (30.3B parameters total, 3.3B active per token <Cite id="qwen3-report" />) <Cite id="flashmoe-paper" where="§1, §2.2" />. FlashMoE moves inactive experts one tier lower to NVMe SSD and pairs per-expert file splitting with a small learned eviction policy that cuts SSD reads <Cite id="flashmoe-paper" where="Abstract, §3" />.
+A [[moe]] layer runs only $K_r$ of its $N_r$ routed experts for each token, but all $N_r$ expert weight matrices still have to be stored somewhere. Earlier offloading systems such as Fiddler <Cite id="fiddler-paper" /> and DAOP <Cite id="daop-paper" /> keep inactive experts in system memory (DRAM). That fails on edge desktops, because 16 to 64 GB of RAM cannot hold a model like Qwen3-30B-A3B <Cite id="flashmoe-paper" where="§1, §2.2" />. This model has 30.3B parameters, of which 3.3B are active per token <Cite id="qwen3-report" />.
+
+FlashMoE keeps inactive experts on the NVMe SSD, which is larger but slower. It stores each expert in its own file, and a small learned policy decides which experts to keep in GPU memory (VRAM) so that the SSD is read less often <Cite id="flashmoe-paper" where="Abstract, §3" />.
 
 ## Splitting the model across RAM and SSD
 
@@ -40,9 +42,15 @@ A [[moe]] layer cuts compute per token by running only $K_r$ of its $N_r$ routed
   ]}
 />
 
-In a [[transformer-block]] with MoE feed-forward layers, the non-expert modules — attention projections, normalizations and routing gates — run on every token and account for only 5 to 7% of the model's parameters <Cite id="flashmoe-paper" where="§2.1" />. FlashMoE separates those non-expert weights from the experts at the file level. Each expert is saved as its own `.pt` file indexed by layer and expert id, bundled with its module class so `torch.load` can read it directly without re-initializing the full model <Cite id="flashmoe-paper" where="§3.1" />.
+In a [[transformer-block]] with MoE feed-forward layers, the non-expert modules are the attention projections, normalizations and routing gates. Every token needs them, but they are only 5 to 7% of the model's parameters <Cite id="flashmoe-paper" where="§2.1" />.
 
-At startup, only the non-expert file is loaded into memory, with expert MLPs zeroed out in the overridden forward pass <Cite id="flashmoe-paper" where="§3.1" />. During prefill, FlashMoE collects the union of experts routed across the whole prompt batch in a layer, loads each required `.pt` file from SSD once, runs the expert across all its assigned tokens, and scatters the results back by token index <Cite id="flashmoe-paper" where="§3.1, Fig. 3(b)" />. Because distinct routed experts grow sublinearly with prompt length — from 47% of experts at 32 tokens to 67% at 256 tokens — skipping unrouted experts keeps prefill fast <Cite id="flashmoe-paper" where="§4.2" />.
+So FlashMoE stores them in a file separate from the experts.
+
+Each expert gets its own `.pt` file, named by layer and expert id. The file includes the module class, so `torch.load` can read one expert without building the full model <Cite id="flashmoe-paper" where="§3.1" />.
+
+At startup, only the non-expert file is loaded. The forward pass is rewritten so that expert networks start out empty <Cite id="flashmoe-paper" where="§3.1" />.
+
+During prefill (reading the prompt), FlashMoE first finds every expert that any prompt token needs in a layer. It loads each of those files once, runs the expert on all its tokens together, and returns each result to its token <Cite id="flashmoe-paper" where="§3.1, Fig. 3(b)" />. A longer prompt needs more experts, but the number grows more slowly than the length: 47% of experts at 32 tokens and 67% at 256. So skipping the experts that no token needs keeps prefill fast <Cite id="flashmoe-paper" where="§4.2" />.
 
 <Spec
   title="System breakdown and I/O latencies"
@@ -62,8 +70,16 @@ At startup, only the non-expert file is loaded into memory, with expert MLPs zer
 <Scene
   name="flashmoe-evict"
   title="LRU vs FlashMoE eviction on a cache miss"
-  caption="Toy 3-slot cache trace: LRU only sees the gap r_t since last use, so it drops a paused recurring staple (E1) and keeps a one-shot expert (E9). FlashMoE scores normalized recency and frequency [1/r_t, f_t/max(f_t)] with its ml_cache FFN to evict E9 instead."
+  caption="Toy trace with a 3-slot cache. LRU only sees the number of steps since last use, r_t. So it drops expert E1, which is used often but paused, and keeps E9, which was used once. FlashMoE also sees the use count f_t, so its small network (ml_cache) evicts E9 instead."
 />
+
+During decoding, FlashMoE keeps a fixed number of experts per layer, $C_E$, in VRAM. Equation 1 sets that number <Cite id="flashmoe-paper" where="§3.1, Eq. 1" />:
+
+$$
+C_E = \left(\text{VRAM}_{\text{size}} - \text{size}_{\text{non-expert}}\right) \times \frac{N_r}{\text{size}_{\text{expert}}}
+$$
+
+Here $\text{size}_{\text{non-expert}}$ is the memory taken by non-expert modules, $\text{size}_{\text{expert}}$ is the memory required to store all experts across the model, and $N_r$ ($\text{total\_experts}$) is the number of experts per layer <Cite id="flashmoe-paper" where="§3.1, Eq. 1" />. In words, it divides the VRAM left over by the memory of one expert slot across all layers.
 
 <Calc
   title="Per-layer VRAM expert cache capacity and normalized features"
@@ -85,20 +101,14 @@ At startup, only the non-expert file is loaded into memory, with expert MLPs zer
   note="Equation 1 divides the VRAM left after non-expert weights by the memory of one expert slot across all layers (size_expert / total_experts). The bottom two rows compute the normalized inputs fed to the per-layer ML cache FFN."
 />
 
-During decoding, FlashMoE pins a fixed cache budget of $C_E$ experts per layer in VRAM according to Equation 1 <Cite id="flashmoe-paper" where="§3.1, Eq. 1" />:
+The cache holds only part of each layer, so the question is which expert to remove. Because each SSD miss costs roughly 3 ms and expert loading takes over 70% of decoding time, the eviction policy determines decoding throughput <Cite id="flashmoe-paper" where="§3.1, Fig. 5" />.
 
-$$
-C_E = \left(\text{VRAM}_{\text{size}} - \text{size}_{\text{non-expert}}\right) \times \frac{N_r}{\text{size}_{\text{expert}}}
-$$
-
-Here $\text{size}_{\text{non-expert}}$ is the memory taken by non-expert modules, $\text{size}_{\text{expert}}$ is the memory required to store all experts across the model, and $N_r$ ($\text{total\_experts}$) is the number of experts per layer <Cite id="flashmoe-paper" where="§3.1, Eq. 1" />. Because each SSD miss costs roughly 3 ms and expert loading takes over 70% of decoding time, the eviction policy determines decoding throughput <Cite id="flashmoe-paper" where="§3.1, Fig. 5" />.
-
-Belady's optimal replacement policy (MIN) evicts whichever cached item will not be requested for the longest time in the future <Cite id="belady-1966-paper" />. Comparing Least Recently Used (LRU) against Belady's oracle on expert traces exposes two failure modes <Cite id="flashmoe-paper" where="§2.3, Fig. 2" />:
+Belady's optimal replacement policy (MIN) evicts whichever cached item will not be requested for the longest time in the future <Cite id="belady-1966-paper" />. It needs to know the future, so it serves as the ideal to compare against. Compared with it on expert traces, Least Recently Used (LRU) fails in two ways <Cite id="flashmoe-paper" where="§2.3, Fig. 2" />:
 
 - **Eviction delay:** an expert that was routed once and will not be needed again stays in the cache for 4 to 5 extra decoding steps while its recency ages out <Cite id="flashmoe-paper" where="§2.3, Fig. 2" />.
 - **Evicting hot experts:** a frequently routed expert that pauses for a few tokens is evicted right before it is needed again. Within 5 steps of eviction, 34.2% of LRU's evicted experts are re-fetched, compared to 0.1% under Belady's oracle <Cite id="flashmoe-paper" where="§2.3" />.
 
-Overall, Belady reaches an 86% hit rate where LRU reaches about 73%, generating nearly $1.9\times$ as many SSD I/O operations <Cite id="flashmoe-paper" where="§2.3" />. Least Frequently Used (LFU) is no silver bullet either: in head-to-head eviction decisions on Qwen3-30B-A3B, LRU beats LFU 56% of the time and loses 44% of the time, because routing combines short-range bursts with long-range staples <Cite id="flashmoe-paper" where="§2.3" />.
+Overall, Belady reaches an 86% hit rate where LRU reaches about 73%, generating nearly $1.9\times$ as many SSD I/O operations <Cite id="flashmoe-paper" where="§2.3" />. Least Frequently Used (LFU) does not solve this either: in head-to-head eviction decisions on Qwen3-30B-A3B, LRU beats LFU 56% of the time and loses 44% of the time, because some experts are used in short bursts and others steadily over a long time <Cite id="flashmoe-paper" where="§2.3" />.
 
 ## Approximating Belady with a tiny FFN
 
@@ -117,7 +127,7 @@ Overall, Belady reaches an 86% hit rate where LRU reaches about 73%, generating 
   </Step>
 </Stepper>
 
-At each decoding step $t$, FlashMoE maintains a recency counter $r_t$ (initialized to $\infty$ before an expert is first seen) and a frequency counter $f_t$ for every expert in the layer <Cite id="flashmoe-paper" where="§3.2" />:
+The policy therefore looks at both signals. For every expert in a layer, FlashMoE keeps a recency counter $r_t$, the steps since last use, and a frequency counter $f_t$, the number of uses. $r_t$ starts at $\infty$ before an expert is first seen <Cite id="flashmoe-paper" where="§3.2" />:
 
 $$
 (r_t, f_t) = \begin{cases} (1,\; f_{t-1} + 1) & \text{if the expert is routed at step } t \\ (r_{t-1} + 1,\; f_{t-1}) & \text{otherwise} \end{cases}
@@ -160,8 +170,10 @@ The per-layer policy network $\text{ml\_cache}(\text{score}_t)$ is a 3-layer MLP
   ]}
 />
 
-On a desktop with an RTX 5070 Ti (16 GB VRAM), a PCIe 5.0 NVMe SSD (7.4 GB/s read) and system RAM locked down to roughly 1 GB of free memory, FlashMoE runs both OLMoE-1B-7B <Cite id="olmoe-paper" /> and Qwen3-30B-A3B <Cite id="qwen3-report" /> across cache budgets of 12 to 24 experts per layer <Cite id="flashmoe-paper" where="§4.1, Tab. 2, Figs. 6–7" />. Where DAOP enumerates combinations of expert placements — tractable for 8-expert models like Mixtral-8x7B, but combinatorially expensive at 64 or 128 experts per layer — scoring each expert with a tiny FFN scales linearly with $N_r$ <Cite id="flashmoe-paper" where="§4.4" />.
+The test machine has little free memory on purpose: about 1 GB of system RAM, next to a 16 GB RTX 5070 Ti. Experts are read from a PCIe 5.0 NVMe SSD at 7.4 GB/s. On it, FlashMoE runs both OLMoE-1B-7B <Cite id="olmoe-paper" /> and Qwen3-30B-A3B <Cite id="qwen3-report" /> across cache budgets of 12 to 24 experts per layer <Cite id="flashmoe-paper" where="§4.1, Tab. 2, Figs. 6–7" />.
+
+DAOP instead tries combinations of expert placements. That works for 8-expert models like Mixtral-8x7B, but the number of combinations becomes too large at 64 or 128 experts per layer. Scoring each expert with a tiny FFN costs only linearly more as $N_r$ grows <Cite id="flashmoe-paper" where="§4.4" />.
 
 <Callout type="pitfall">
-The ML cache policy is trained per model from offline routing traces (~2 hours on an A100 for OLMoE-1B-7B), and both training and evaluation in the paper come from TriviaQA splits <Cite id="flashmoe-paper" where="§3.2, §4.1" />. How well a policy trained on question-answering traces transfers to code or long-context reasoning — or to systems where experts already fit in fast DRAM and the 158 µs FFN can no longer hide behind 3 ms SSD reads — is not measured in the paper.
+The ML cache policy is trained per model from offline routing traces (~2 hours on an A100 for OLMoE-1B-7B), and both training and evaluation in the paper come from TriviaQA splits <Cite id="flashmoe-paper" where="§3.2, §4.1" />. The paper does not measure how well such a policy works on code or long-context reasoning. It also does not measure systems where experts fit in fast DRAM, where the 158 µs FFN could not run behind a 3 ms SSD read.
 </Callout>

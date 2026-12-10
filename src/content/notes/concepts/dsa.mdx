@@ -9,10 +9,10 @@ contrasts_with: []
 related: [kv-cache, hybrid-ssm-attention]
 sources: [deepseek-v3-2-report, deepseek-v3-2-config]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-[[mla]] shrinks what each token stores in the [[kv-cache]], but a query still scores every cached latent, so core attention work grows with the square of the context length <Cite id="deepseek-v3-2-report" where="§2.3" />. DeepSeek Sparse Attention (DSA), introduced in [[deepseek-v3-2]], changes which keys are read instead: a small lightning indexer scores the past cheaply, and full attention runs only on the $k$ best-scoring tokens of it.
+[[mla]] shrinks what each token stores in the [[kv-cache]], but a query still scores every cached latent, so core attention work grows with the square of the context length <Cite id="deepseek-v3-2-report" where="§2.3" />. DeepSeek Sparse Attention (DSA), introduced in [[deepseek-v3-2]], instead changes which keys are read. A small network, the lightning indexer, scores every past token cheaply. Full attention then runs only on the $k$ best-scoring tokens.
 
 <Scene
   name="dsa-index"
@@ -27,14 +27,14 @@ updated: 2026-11-14
     { label: 'Causal: every earlier token', kind: 'causal' },
     { label: 'DSA: top-k of them', kind: 'topk', k: 4 },
   ]}
-  caption="Causal attention — what MLA reads with — keeps every earlier token. DSA keeps the causal shape but only k of those keys per query, and the indexer decides which."
+  caption="Causal attention, which MLA uses, reads every earlier token. DSA also reads only earlier tokens, but just k of them per query, and the indexer decides which."
 />
 
 Each row is one query token, each cell a key it may read. The indexer gives every past token a score, and only the $k$ highest-scoring keys reach the real attention. In DeepSeek-V3.2 that budget is 2048 key-value tokens per query <Cite id="deepseek-v3-2-config" where="config.json: index_topk" />, the same for every query, whatever the context length.
 
 <ArchDiagram
   title="One query: score the past, then read only the top k"
-  caption="The indexer touches every cached latent but does one small dot product per head; only the selected latents reach the expensive attention."
+  caption="The indexer reads every cached latent, but only does one small dot product per head. Only the selected latents reach the expensive attention."
   blocks={[
     { id: 'q', label: 'Query h_t', sub: 'd', role: 'activation' },
     { id: 'kv', label: 'Cached latents', sub: 'T × d_c', role: 'cache', link: 'kv-cache' },
@@ -64,9 +64,11 @@ $$
 I_{t,s} = \sum_{j} w_{t,j}^{I} \cdot \operatorname{ReLU}\!\left(\mathbf{q}^{I}_{t,j} \cdot \mathbf{k}^{I}_{s}\right)
 $$
 
-The sum runs over the indexer's heads; each head compares a query-side vector with the past token's key, both projected from the hidden states, and $w_{t,j}^{I}$ is a learned weight per head. There is no softmax and no value mixing — the indexer only ranks. The report says ReLU was chosen for throughput and that the indexer, having few heads, can run in FP8 <Cite id="deepseek-v3-2-report" where="§2.1, eq. 1" />.
+The sum runs over the indexer's heads $j$. Each head compares a query vector $\mathbf{q}^{I}_{t,j}$ with the past token's indexer key $\mathbf{k}^{I}_{s}$. Both are projected from the hidden states into the indexer head dimension $d_I$, and $w_{t,j}^{I}$ weighs each head.
 
-Selection then cuts the ranked list down to $k$, and attention reads only the survivors:
+There is no softmax and no mixing of values, because the indexer only has to rank. The report says ReLU was chosen for throughput and that the indexer, having few heads, can run in FP8 <Cite id="deepseek-v3-2-report" where="§2.1, eq. 1" />.
+
+Selection then keeps the $k$ highest scores, and attention reads only those tokens:
 
 $$
 \mathbf{u}_t = \operatorname{Attn}\!\left(\mathbf{h}_t,\ \left\{\mathbf{c}_s \mid I_{t,s} \in \operatorname{Top\text{-}k}(I_{t,:})\right\}\right)
@@ -85,11 +87,15 @@ Here $\mathbf{c}_s$ is the cached [[mla]] latent of token $s$ <Cite id="deepseek
   ]}
 />
 
-The indexer earns its keep by being small: 64 heads of 128 dimensions each compare one query vector against one key vector per past token, with no softmax and no weighted sum of values <Cite id="deepseek-v3-2-config" where="config.json: index_n_heads, index_head_dim" />. Full attention, with its softmax and value mixing over many heads, then runs over at most $k$ latents per query. This suggests the ranking only has to be roughly right: the expensive path never sees the tokens the indexer drops.
+Scanning the whole past is affordable because the indexer is small. Each of its 64 heads has dimension 128, and does one dot product per past token <Cite id="deepseek-v3-2-config" where="config.json: index_n_heads, index_head_dim" />.
+
+The softmax and the mixing of values happen only in full attention, over at most $k$ latents per query. This suggests the ranking only has to be roughly right, because the expensive path never sees the tokens the indexer drops.
 
 ## What it costs
 
-The indexer does not remove the scan of the past — it makes it cheap. Scored for every query-token pair, it is still $O(L^2)$ over a sequence, and every attention layer pays an extra scoring pass before it can start reading <Cite id="deepseek-v3-2-report" where="§2.3" />. A selection is also a bet: a token ranked below the cut never enters attention, so the number that matters is how often the tokens full attention would have used survive the cut. The report argues parity through benchmarks rather than a recall figure <Cite id="deepseek-v3-2-report" where="§2.2" />, so treat recall as unverified here.
+The indexer does not remove the scan of the past. It only makes the scan cheap. It still scores every pair of tokens, so its cost is $O(L^2)$, where $L$ is the sequence length. Every attention layer also has to run this extra scoring pass before it can start reading <Cite id="deepseek-v3-2-report" where="§2.3" />.
+
+Selection can also be wrong, because a token ranked below the top $k$ never enters attention. The useful measure would be recall: how often the tokens that full attention would have used are among those selected. The report argues parity through benchmarks rather than a recall figure <Cite id="deepseek-v3-2-report" where="§2.2" />, so treat recall as unverified here.
 
 <Spec
   title="Installing the selection on an existing model"
@@ -101,5 +107,5 @@ The indexer does not remove the scan of the past — it makes it cheap. Scored f
 />
 
 <Callout type="pitfall">
-"Linear in context length" describes the main model's core attention, not the whole layer. The indexer still looks at every past token; what DSA buys is that looking is one small dot product per head instead of a full attention pass.
+"Linear in context length" describes the main model's core attention, not the whole layer. The indexer still looks at every past token. The gain is that each look is one small dot product per head, not a full attention pass.
 </Callout>

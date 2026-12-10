@@ -1,7 +1,7 @@
 ---
 title: LFM2.5-1.2B-Instruct
 kind: system
-summary: Liquid AI's 1.17B instruction-tuned LFM2.5. Same 16-layer conv-GQA hybrid as the 350M, widened, pretrained for 28T tokens and post-trained with SFT, preference alignment and RL.
+summary: Liquid AI's 1.17B chat model in the LFM2.5 family. It makes the 350M's 16-layer conv-GQA hybrid wider, pretrains on 28T tokens and adds SFT, preference alignment and RL.
 domains: [llm, attention, inference]
 prerequisites: [hybrid-conv-attention]
 builds_on: []
@@ -9,10 +9,10 @@ contrasts_with: []
 related: [lfm2-5-350m, lfm2-5-1-2b-thinking]
 sources: [lfm2-5-1-2b-instruct-card, lfm2-5-1-2b-instruct-config, lfm2-5-intro-blog, lfm2-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-LFM2.5-1.2B-Instruct is the general-purpose chat checkpoint in the 1.2B LFM2.5 family. The stack is the same [[hybrid-conv-attention]] interleaving as [[lfm2-5-350m]] — 10 [[gated-short-conv]] layers and 6 [[gqa]] layers — at twice the hidden width <Cite id="lfm2-5-1-2b-instruct-card" where="Number of layers" />. Pretraining is 28T tokens, up from the 10T LFM2 budget, then SFT, preference alignment, and multi-stage RL <Cite id="lfm2-5-intro-blog" />. [[lfm2-5-1-2b-thinking]] is this backbone with a reasoning post-train.
+LFM2.5-1.2B-Instruct is the general chat model of the 1.2B LFM2.5 family. It needs more capacity than [[lfm2-5-350m]] while staying small enough for a device. It keeps the same order of layers, 10 [[gated-short-conv]] and 6 [[gqa]] in [[hybrid-conv-attention]], and doubles the hidden size <Cite id="lfm2-5-1-2b-instruct-card" where="Number of layers" />. Pre-training uses 28T tokens, up from LFM2's 10T, followed by SFT, preference alignment and reinforcement learning <Cite id="lfm2-5-intro-blog" />. [[lfm2-5-1-2b-thinking]] trains this backbone to reason.
 
 ## The whole model
 
@@ -28,7 +28,7 @@ LFM2.5-1.2B-Instruct is the general-purpose chat checkpoint in the 1.2B LFM2.5 f
 <ModelSpec model="lfm2-5-1-2b-instruct" />
 
 <Callout type="pitfall">
-The LFM2 report lists feed-forward width 8192 for LFM2-1.2B <Cite id="lfm2-report" where="Table 1" />. This checkpoint's config has `intermediate_size: 12288` with `block_auto_adjust_ff_dim` set, so the model builds int(2 · 12288 / 3) = 8192 <Cite id="lfm2-modeling" where="Lfm2MLP" />: the report and the checkpoint agree. `max_position_embeddings` is 128000; the card's supported context is 32,768.
+The LFM2 report lists feed-forward width 8192 for LFM2-1.2B <Cite id="lfm2-report" where="Table 1" />. This checkpoint's config has `intermediate_size: 12288`, but it also sets `block_auto_adjust_ff_dim`. The model therefore builds int(2 · 12288 / 3) = 8192, so the report and the checkpoint agree <Cite id="lfm2-modeling" where="Lfm2MLP" />. `max_position_embeddings` is 128000, but the card's supported context is 32,768.
 </Callout>
 
 ## What is new
@@ -37,14 +37,14 @@ The LFM2 report lists feed-forward width 8192 for LFM2-1.2B <Cite id="lfm2-repor
 
 <Scene
   name="lfm25-12b-scale-draft"
-  caption="Widening from 350M to 1.17B doubles hidden size and query heads (16 to 32) while pinning KV heads at 8, followed by Instruct RL and optional 296M DSpark speculative decoding."
+  caption="From the 350M to the 1.17B, the hidden size doubles and query heads go from 16 to 32, while KV heads stay at 8. Instruct post-training follows, and a separate 296M DSpark drafter can speed up decoding."
 />
 
-Hidden size doubles from the 350M's 1024 to 2048, query heads from 16 to 32, KV heads stay 8, so the [[gqa]] group size is 4 rather than 2 <Cite id="lfm2-5-1-2b-instruct-config" where="num_attention_heads" />. `layer_types` matches the 350M interleaving exactly <Cite id="lfm2-5-1-2b-instruct-config" where="layer_types" />.
+The hidden size doubles from the 350M's 1024 to 2048, and query heads go from 16 to 32. KV heads stay at 8, so each KV head now serves 4 query heads instead of 2. This is the [[gqa]] group size <Cite id="lfm2-5-1-2b-instruct-config" where="num_attention_heads" />. `layer_types` matches the 350M interleaving exactly <Cite id="lfm2-5-1-2b-instruct-config" where="layer_types" />.
 
-The January 2026 family announcement describes Instruct as the default chat variant, trained with supervised fine-tuning, preference alignment, and large-scale multi-stage reinforcement learning <Cite id="lfm2-5-intro-blog" />. The card recommends it for agentic tasks, extraction and RAG, and not for knowledge-heavy work or programming <Cite id="lfm2-5-1-2b-instruct-card" />.
+The January 2026 announcement describes Instruct as the default chat version, trained with supervised fine-tuning, preference alignment and large-scale reinforcement learning in several stages <Cite id="lfm2-5-intro-blog" />. The card recommends it for agentic tasks, extraction and RAG, and not for knowledge-heavy work or programming <Cite id="lfm2-5-1-2b-instruct-card" />.
 
-A 296M speculative-decoding drafter (LFM2.5-1.2B-Instruct-DSpark) is released alongside; the card quotes about 2.1× faster decode in SGLang with identical outputs <Cite id="lfm2-5-1-2b-instruct-card" />.
+Liquid also releases a 296M drafter for speculative decoding (LFM2.5-1.2B-Instruct-DSpark). The card quotes about 2.1× faster decoding in SGLang with identical outputs <Cite id="lfm2-5-1-2b-instruct-card" />.
 
 ## Tokenizer
 
@@ -55,5 +55,6 @@ It shares the [[lfm2-tokenizer]] with the other small LFM2.5 models: same vocabu
 ## What it reuses
 
 - [[hybrid-conv-attention]] with kernel-3 [[gated-short-conv]] and 6 [[gqa]] layers, the same layout as [[lfm2-5-350m]].
-- [[rope]] on attention layers (`rope_theta` 1,000,000) and a 65,536-token vocabulary.
+- [[rope]] on the attention layers (`rope_theta` 1,000,000).
+- A 65,536-token vocabulary.
 - [[kv-cache]] only in the 6 attention layers.

@@ -8,21 +8,21 @@ export default {
   viewBox: [460, 266],
   beats: [
     {
-      say: 'Stage 1 denoises 50 pre-grasp hand frames on a static object up to t_g = 49.',
+      say: 'Stage 1 generates 50 hand frames up to the grasp at t_g = 49. The object does not move.',
       state: { stage: 0, tau1: 1, tau2: 0, maskOn: 0, attn: 0, refine: 0, clampPin: 1 },
       from: { stage: 0, tau1: 0.05, tau2: 0, maskOn: 0, attn: 0, refine: 0, clampPin: 1 },
       tween: 1200,
     },
     {
-      say: 'For τ < 0.9, Stage 2 overwrites prefix 0..49 with Stage 1 x^g and clamps t_g.',
+      say: 'While τ < 0.9, Stage 2 keeps pasting Stage 1’s x^g over frames 0..49, with t_g fixed.',
       state: { stage: 1, tau1: 1, tau2: 0.45, maskOn: 1, attn: 0, refine: 0, clampPin: 1 },
     },
     {
-      say: 'Bidirectional self-attention carries contact at t_g across frames 50..199 as noise drops.',
+      say: 'Self-attention in both directions lets frames 50..199 follow the grasp at t_g.',
       state: { stage: 1, tau1: 1, tau2: 0.85, maskOn: 1, attn: 1, refine: 0, clampPin: 1 },
     },
     {
-      say: 'For τ ≥ 0.9, the mask lifts (only t_g stays clamped) to smooth velocities across t_g.',
+      say: 'From τ = 0.9 only t_g stays fixed, so the motion becomes smooth across t_g.',
       state: { stage: 2, tau1: 1, tau2: 1, maskOn: 0, attn: 0, refine: 1, clampPin: 1 },
     },
   ],

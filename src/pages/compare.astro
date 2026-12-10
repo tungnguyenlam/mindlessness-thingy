@@ -14,8 +14,8 @@ const families = [...new Set(all.map((m) => m.family))].map((f) => ({ f, models:
   <div class="compare-page">
     <h1 class="ui">Compare models</h1>
     <p class="lede">
-      Pick models to put side by side. The first one picked is the baseline; shaded cells differ from it, and ▲ or ▼ says which way a number moved. Every value
-      comes from a model's data file and cites its source; italic rows are derived from those values.
+      Pick models to put side by side. The first one you pick is the baseline. Shaded cells differ from it, and ▲ or ▼ shows whether a number is higher or lower. Every value
+      comes from a model's data file and cites its source. Italic rows are calculated from those values.
     </p>
     <x-compare data-restorable>
       <fieldset class="picker ui">

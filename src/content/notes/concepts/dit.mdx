@@ -12,7 +12,7 @@ status: draft
 updated: 2026-12-10
 ---
 
-A diffusion or flow model needs a network that maps a noisy sample and its noise level back to the clean signal. In vision that job went to a convolutional U-Net by default <Cite id="dit-paper" where="§1" />. DiT swaps it for a plain [[transformer-block]] over image patches: the latent becomes a sequence, the noise level and class label enter every block through [[adaln]], and a linear head turns the tokens back into a prediction.
+A diffusion or flow model needs a network that takes a noisy sample and its noise level and predicts how to remove the noise. For images, the usual choice was a convolutional U-Net <Cite id="dit-paper" where="§1" />. DiT replaces it with plain [[transformer-block]]s over image patches. The image becomes a sequence of tokens, the noise level and class label enter every block through [[adaln]], and a linear layer turns the tokens back into a prediction.
 
 <Scene
   name="dit-patches"
@@ -22,13 +22,13 @@ A diffusion or flow model needs a network that maps a noisy sample and its noise
 
 ## Patches in, prediction out
 
-The input is a latent $z$ of shape $I \times I \times C$ — in the paper, a frozen VAE's compressed image. Patchify cuts it into $p \times p$ patches and embeds each with one linear layer, giving
+A transformer reads a sequence, but an image is a grid. The input here is a latent $z$ of shape $I \times I \times C$, which in the paper is a small version of the image made by a frozen autoencoder (VAE). The patchify step cuts it into $p \times p$ patches and embeds each with one linear layer, giving
 
 $$
 T = (I / p)^2
 $$
 
-tokens of width $d$, followed by a sine-cosine positional embedding <Cite id="dit-paper" where="§3.2, Fig. 4" />. Each block mixes them with self-attention and a feed-forward network, with [[transformer-block]]'s usual residuals, while [[adaln]] sets the scale and shift from the timestep and label. The final norm and a linear layer decode every token back into a patch, and the tokens are rearranged into the spatial grid <Cite id="dit-paper" where="§3.2" />. In the paper's diffusion setup the head predicts noise and covariance, $2C$ channels per patch.
+tokens of width $d$, followed by a sine-cosine positional embedding <Cite id="dit-paper" where="§3.2, Fig. 4" />. Each block is a normal [[transformer-block]]: self-attention, a feed-forward network and residuals. The difference is that [[adaln]] computes the scale and shift of its norms from the timestep and label. The final norm and a linear layer decode every token back into a patch, and the tokens are rearranged into the spatial grid <Cite id="dit-paper" where="§3.2" />. In the paper's diffusion setup the model predicts both the noise and its covariance (how uncertain it is), which makes $2C$ channels.
 
 <ArchDiagram
   title="Image patches through the blocks, condition beside them"
@@ -56,7 +56,7 @@ tokens of width $d$, followed by a sine-cosine positional embedding <Cite id="di
 
 ## What changes from a U-Net
 
-An image U-Net is convolutional, mostly ResNet blocks, with spatial self-attention only at the lowest resolutions <Cite id="dit-paper" where="§1" />. DiT drops the down- and upsampling and keeps one width for every token. The paper's reading: the U-Net's inductive bias was not the essential part — forward-pass compute is what predicts quality, more Gflops for lower FID <Cite id="dit-paper" where="§5, Fig. 8" />.
+A U-Net shrinks the image step by step and then grows it back. It is built mostly from convolutional ResNet blocks, with self-attention only at the lowest resolutions <Cite id="dit-paper" where="§1" />. DiT drops the shrinking and growing and keeps one width for every token. The paper concludes that the U-Net's built-in structure was not essential. What predicts quality is the compute per forward pass: more Gflops give a lower FID, a score of image quality where lower is better <Cite id="dit-paper" where="§5, Fig. 8" />.
 
 <Spec
   title="The DiT design space"
@@ -97,6 +97,6 @@ An image U-Net is convolutional, mostly ResNet blocks, with spatial self-attenti
   note="Same model, 400K training steps, no guidance. Parameter and flop counts leave out the VAE. Lower FID is better."
 />
 
-Patch size is the compute dial. Halving $p$ quadruples $T$ and at least quadruples the transformer's Gflops, while parameter counts barely move <Cite id="dit-paper" where="§3.2, Fig. 4" />. Conditioning is the other dial: in-context tokens add almost nothing, adaLN adds almost nothing, and cross-attention adds about 15% <Cite id="dit-paper" where="§3.2" /> — yet adaLN-Zero wins on quality anyway <Cite id="dit-paper" where="§5, Fig. 5" />.
+Patch size is therefore the main way to spend more or less compute. Halving $p$ quadruples $T$ and at least quadruples the transformer's Gflops, while the parameter count barely changes <Cite id="dit-paper" where="§3.2, Fig. 4" />. The way conditions enter also affects compute. Adding them as extra tokens or through adaLN costs almost nothing, while cross-attention adds about 15% <Cite id="dit-paper" where="§3.2" />. The cheap adaLN-Zero variant still gives the best quality <Cite id="dit-paper" where="§5, Fig. 5" />.
 
-A DiT predicts one signal from one noisy input. What turns that prediction into a generator is the training objective and the sampler around it, which is where [[flow-matching]] comes in.
+A DiT only makes one prediction from one noisy input. Turning it into a generator needs a training objective and a sampling loop around it, such as [[flow-matching]].

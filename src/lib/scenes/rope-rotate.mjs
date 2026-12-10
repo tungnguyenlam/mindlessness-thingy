@@ -38,7 +38,7 @@ export default {
     { say: 'RoPE turns each one by an angle set by its position: the query by m steps, the key by n.', state: { m: 1, n: 3, rot: 1, slow: 0 }, tween: 1600 },
     { say: 'Move both tokens three places later. Both turn further, but the angle between them stays the same.', state: { m: 4, n: 6, rot: 1, slow: 0 }, tween: 2200, ms: 4400 },
     { say: 'Move only the key one place further. The gap grows, the angle changes, and so does the score.', state: { m: 4, n: 7, rot: 1, slow: 0 }, tween: 1400, ms: 4200 },
-    { say: 'Each pair of numbers turns at its own speed. Slow pairs still tell apart tokens that are far away.', state: { m: 4, n: 7, rot: 1, slow: 1 }, ms: 4600 },
+    { say: 'Each pair of numbers turns at its own speed. Slow pairs can tell far-apart tokens apart.', state: { m: 4, n: 7, rot: 1, slow: 1 }, ms: 4600 },
   ],
   draw({ m, n, rot, slow }) {
     const aq = AQ + rot * m * TH;

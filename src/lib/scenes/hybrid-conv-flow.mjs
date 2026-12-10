@@ -15,19 +15,19 @@ export default {
   viewBox: [460, 264],
   beats: [
     {
-      say: 'Most layers are gated convs (C), holding just the last k tokens in a tiny window.',
+      say: 'Most layers are gated convs (C). Each caches only the last k tokens.',
       state: { ctx: 0, anchor: 0, compare: 0, hot: 'conv' },
     },
     {
-      say: 'Sparse GQA layers (*) sit interleaved to carry global recall across the sequence.',
+      say: 'A few GQA layers (*) in between can look back over the whole sequence.',
       state: { ctx: 0, anchor: 1, compare: 0, hot: 'anchor' },
     },
     {
-      say: 'As context T grows 4×, conv windows stay fixed at k tokens while only GQA KV grows.',
+      say: 'When context T grows 4×, conv windows stay at k tokens. Only the GQA KV cache grows.',
       state: { ctx: 1, anchor: 1, compare: 0, hot: 'grow' },
     },
     {
-      say: 'Because conv windows cost almost nothing, hybrid stacks save cache at every T.',
+      say: 'Conv windows are tiny, so the hybrid stack caches less at every T.',
       state: { ctx: 1, anchor: 1, compare: 1, hot: 'save' },
     },
   ],

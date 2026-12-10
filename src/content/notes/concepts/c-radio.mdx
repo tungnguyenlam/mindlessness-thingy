@@ -9,30 +9,28 @@ contrasts_with: []
 related: [vision-language-connector]
 sources: [am-radio-paper, c-radio-v4-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-CLIP-style training gives an encoder language-aligned features, DINO-style self-supervision gives dense features that hold up on segmentation, and SAM-style training gives features a mask decoder can consume. A multimodal system wants all three but can only afford one [[transformer-block]] backbone. AM-RADIO's answer is multi-teacher distillation: train one student to reproduce several teachers at once <Cite id="am-radio-paper" where="Abstract" />. C-RADIO is NVIDIA's current release of that idea, and the image encoder of the Nemotron vision-language models.
+Different training methods give a vision encoder different strengths. CLIP-style training matches images to text. DINO-style self-supervision (no labels) gives detailed per-patch features that work well for segmentation. SAM-style training gives features that a mask decoder can use. A multimodal system wants all three, but running three [[transformer-block]] backbones costs too much. AM-RADIO's answer is multi-teacher distillation: train one student to reproduce the outputs of several teacher models at once <Cite id="am-radio-paper" where="Abstract" />. C-RADIO is NVIDIA's current version of that idea. It is the image encoder of the Nemotron vision-language models.
 
 ## The idea in one picture
 
 <Scene
   name="c-radio-distill"
-  title="Several teachers supervise one student, then get thrown away"
-  caption="During training, adaptor heads h_i align one student backbone to CLIP, DINO, and SAM teachers. At inference, teachers and adaptors are discarded — leaving one backbone and its patch features."
+  title="Several teachers train one student, then are removed"
+  caption="During training, small adaptor heads h_i let one student copy the CLIP, DINO and SAM teachers. At inference, the teachers and heads are removed, and only the student backbone remains."
 />
 
-Each teacher watches the same stream of images; no labels are needed, the datasets are only sources of pixels <Cite id="am-radio-paper" where="§3.1" />. The student's patch features and its summary vector are pushed by the losses to match every teacher's, through small adaptor heads that exist only during training. What stays afterwards is one backbone whose features sit close enough to each teacher's to reuse that teacher's downstream tooling.
+All teachers and the student see the same images. No labels are needed, because the datasets are used only as sources of images <Cite id="am-radio-paper" where="§3.1" />.
+
+The student outputs one feature vector per image patch and one summary vector for the whole image. The losses push both toward every teacher's. Small adaptor heads, used only during training, translate the student's features into each teacher's form. After training, one backbone remains. Its features are close enough to each teacher's that tools built for that teacher still work.
 
 ## How it works
 
-There is no shared label space to match, so AM-RADIO matches features: the student's summary vector against each teacher's summary with cosine distance, and the spatial feature maps with a mix of cosine similarity and smooth L1 <Cite id="am-radio-paper" where="§3.4" />. SAM contributes only the spatial term; it has no summary to match <Cite id="am-radio-paper" where="§3.4" />. The smooth L1 term matches magnitudes, which is what lets the trained backbone drop into a teacher's existing decoder unchanged <Cite id="am-radio-paper" where="§3.4" />.
+The teachers share no common set of labels, so the student copies their features directly. Summary vectors are compared with cosine distance, which looks only at direction. The per-patch feature maps use a mix of cosine similarity and smooth L1 loss <Cite id="am-radio-paper" where="§3.4" />. SAM has no summary vector, so it contributes only the per-patch (spatial) term <Cite id="am-radio-paper" where="§3.4" />.
 
-$$
-L_{\text{spatial}} = \sum_i \gamma_i \Big( \alpha \, L_{\cos}\big(h_i(x'),\, t_i(x)\big) + \beta \, L_{\text{smooth-}L_1}\big(h_i(x'),\, t_i(x)\big) \Big)
-$$
-
-In the equation, $h_i$ is a small adaptor head for teacher $i$ and $x' = f(x)$ is the student's features. The heads are two-layer MLPs (LayerNorm + GELU), one per teacher for the summary and one for the spatial features, and they are discarded after training <Cite id="am-radio-paper" where="§3.2" />. Learned loss-balancing schemes bought nothing over naive equal weighting <Cite id="am-radio-paper" where="§3.4.1" />. The teachers run at three different input resolutions, so the training loop splits its GPUs by teacher and resolution group <Cite id="am-radio-paper" where="§4" />.
+Smooth L1 also matches the size of the numbers, not only their direction. That is why the trained backbone can replace a teacher in front of the teacher's existing decoder without changes <Cite id="am-radio-paper" where="§3.4" />.
 
 <Spec
   title="AM-RADIO's distillation recipe"
@@ -44,9 +42,23 @@ In the equation, $h_i$ is a small adaptor head for teacher $i$ and $x' = f(x)$ i
   ]}
 />
 
+$$
+L_{\text{spatial}} = \sum_i \gamma_i \Big( \alpha \, L_{\cos}\big(h_i(x'),\, t_i(x)\big) + \beta \, L_{\text{smooth-}L_1}\big(h_i(x'),\, t_i(x)\big) \Big)
+$$
+
+Here $x$ is the input image, $x' = f(x)$ is the student's features and $t_i(x)$ is teacher $i$'s features. $h_i$ is the adaptor head for teacher $i$. The weight $\gamma_i$ sets how much each teacher counts, while $\alpha$ and $\beta$ mix the two losses.
+
+Each head is a two-layer MLP (with LayerNorm and GELU). Each teacher gets one head for the summary and one for the patches, and all are removed after training <Cite id="am-radio-paper" where="§3.2" />. Learned ways of balancing the losses were no better than simple equal weighting <Cite id="am-radio-paper" where="§3.4.1" />. The teachers need three different input resolutions, so training divides the GPUs into groups by teacher and resolution <Cite id="am-radio-paper" where="§4" />.
+
 ## What C-RADIO adds over AM-RADIO
 
-AM-RADIO merged CLIP, DINOv2 and SAM; C-RADIOv4 keeps the recipe and upgrades everything around it. The teacher set becomes SigLIP2, DINOv3 and SAM3 <Cite id="c-radio-v4-report" where="§1, §2.1" />, on the standing observation that better teachers yield better students <Cite id="am-radio-paper" where="§6" />. Training samples its resolution stochastically instead of using two fixed ones; the feature loss becomes shift-equivariant, so the student cannot copy a teacher's fixed-pattern noise; and the summary loss is normalized by each teacher's angular dispersion, so one teacher cannot dominate <Cite id="c-radio-v4-report" where="§2.2, §2.3, §2.5" />.
+AM-RADIO combined CLIP, DINOv2 and SAM. C-RADIOv4 keeps the method and uses newer teachers: SigLIP2, DINOv3 and SAM3 <Cite id="c-radio-v4-report" where="§1, §2.1" />. The reason is that better teachers give better students <Cite id="am-radio-paper" where="§6" />. It also changes three parts of training:
+
+- The input resolution is chosen at random, instead of using two fixed ones.
+- The feature loss is shift-equivariant (shifting the image shifts the features with it). The student then cannot copy noise that a teacher puts at fixed positions.
+- The summary loss is divided by how widely each teacher's vectors spread in angle, so one teacher cannot dominate <Cite id="c-radio-v4-report" where="§2.2, §2.3, §2.5" />.
+
+<Figure caption="The teacher for each role, from AM-RADIO §4 and C-RADIOv4 §2.1.">
 
 | Role | AM-RADIO | C-RADIOv4 |
 | --- | --- | --- |
@@ -54,14 +66,16 @@ AM-RADIO merged CLIP, DINOv2 and SAM; C-RADIOv4 keeps the recipe and upgrades ev
 | Dense self-supervision | DINOv2 | DINOv3 |
 | Segmentation | SAM | SAM3 |
 
-The teacher sets are from AM-RADIO §4 and C-RADIOv4 §2.1. Two sizes ship, 412M and 631M parameters, under a permissive license, with ViTDet windowed attention as an efficiency option at high resolution <Cite id="c-radio-v4-report" where="Abstract" />.
+</Figure>
+
+Two sizes ship, 412M and 631M parameters, under a permissive license, with ViTDet windowed attention as an efficiency option at high resolution <Cite id="c-radio-v4-report" where="Abstract" />.
 
 ## What it costs
 
-Distillation is only as good as the teachers. AM-RADIO's student beats its teachers on most benchmarks, not all — six of nine in its own comparison <Cite id="am-radio-paper" where="§5.2, Table 1" /> — and C-RADIOv4 substitutes for SAM3's encoder unevenly across image domains <Cite id="c-radio-v4-report" where="§3.2" />. The trained backbone keeps one artifact: RADIO models change their representation style when the input resolution shifts far from training <Cite id="am-radio-paper" where="§6" />.
+A distilled student depends on its teachers, and it does not beat them everywhere. In AM-RADIO's own comparison, the student wins on six of nine benchmarks <Cite id="am-radio-paper" where="§5.2, Table 1" />. C-RADIOv4 can replace SAM3's encoder, but how well that works differs between kinds of images <Cite id="c-radio-v4-report" where="§3.2" />. One weakness also remains: RADIO features change in character when the input resolution is far from the training resolution <Cite id="am-radio-paper" where="§6" />.
 
 <Callout type="pitfall">
-Zero-shot classification only works because the student matched CLIP's features closely enough to reuse CLIP's text encoder. A RADIO student is not itself a CLIP model; reach for the teacher's tooling, not the student's name.
+A RADIO student is not itself a CLIP model. Zero-shot classification (naming classes in text, without training on them) works only because the student's features match CLIP's closely enough to use CLIP's text encoder.
 </Callout>
 
-The patch features go next to a [[vision-language-connector]], which turns them into tokens a language model reads.
+In a vision-language model, the patch features then go to a [[vision-language-connector]], which turns them into tokens a language model reads.

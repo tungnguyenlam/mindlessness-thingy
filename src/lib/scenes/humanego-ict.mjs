@@ -8,15 +8,15 @@ export default {
       state: { cam: 0, local: 0, pack: 0, st: 0 },
     },
     {
-      say: 'Move to Camera pose 2 (head turns or robot mount): raw camera coordinates jump across the frame.',
+      say: 'At camera pose 2 (head turn or robot mount), the hand’s camera coordinates change a lot.',
       state: { cam: 1, local: 0, pack: 0, st: 1 },
     },
     {
-      say: 'Express both hands in entity E’s local frame (^E T_H = T_E⁻¹ T_H): camera motion cancels out identically.',
+      say: 'Measure each hand from object E (^E T_H = T_E⁻¹ T_H). Camera motion then cancels out exactly.',
       state: { cam: 1, local: 1, pack: 0, st: 2 },
     },
     {
-      say: 'Pack type τ, ^REF T_E, local hand poses ^E T_LH and ^E T_RH, and aperture g into a 29-D ICT_k token.',
+      say: 'One 29-D ICT_k token holds type τ, object pose ^REF T_E, both local hand poses and aperture g.',
       state: { cam: 1, local: 1, pack: 1, st: 3 },
     },
   ],
@@ -116,7 +116,7 @@ export default {
     out.push(text(351, 117, 'Entity frame ^E T_LH', 'ts tb tc tm'));
     const localVals = [0.64, 0.42, 0.76, 0.52];
     out.push(bars(272, 166, localVals, { w: 18, gap: 8, scale: 34, cls: 'act solid' }));
-    out.push(text(406, 148, 'exact lock', 'ts tb tc'));
+    out.push(text(406, 148, 'unchanged', 'ts tb tc'));
     out.push(text(351, 180, 'viewpoint-invariant T_E⁻¹ T_LH', 'ts tc'));
 
     // =========================================================================

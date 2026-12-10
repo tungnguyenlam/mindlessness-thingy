@@ -9,7 +9,7 @@ contrasts_with: []
 related: [flow-matching, kv-cache, observation-reuse]
 sources: [vla-cpp-paper, vla-cpp-repo]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
 A [[vla|VLA]] policy is trained in PyTorch, but a robot often can't run PyTorch, because its small computer is already busy with sensors and motor control. vla.cpp converts eleven such policies into one file format and serves them all from one C++ server, so PyTorch is needed only for the conversion <Cite id="vla-cpp-paper" where="Abstract, §I" />. It works because each policy splits in two. What every policy shares (loading weights, matrix math on each chip) lives in the runtime. What differs (the attention pattern, how actions are produced) lives in a small per-policy adapter.
@@ -79,7 +79,7 @@ The paper runs eleven policies this way: SmolVLA, Evo-1, π0, π0.5, GR00T-N1.5,
   ]}
 />
 
-Both heads take the same observation $o = (I_{1:V}, \ell, s)$ ($V$ images, instruction $\ell$, robot state $s$) and return an action chunk $A \in \mathbb{R}^{H \times d_a}$ of $H$ future actions.
+The adapters differ most in the action head, the part that turns an observation into actions. There are two kinds: one refines noise over several steps, and one predicts the actions directly. Both take the same observation $o = (I_{1:V}, \ell, s)$ ($V$ images, instruction $\ell$, robot state $s$) and return an action chunk $A \in \mathbb{R}^{H \times d_a}$ of $H$ future actions.
 
 The robot executes only the first $S$ actions ($1 \le S \le H$) and then observes again <Cite id="vla-cpp-paper" where="§III-A" />. Predicting $H$ actions while executing $S$ is [[action-chunking]].
 

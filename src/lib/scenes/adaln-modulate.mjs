@@ -47,7 +47,7 @@ export default {
   viewBox: [460, 272],
   beats: [
     {
-      say: 'At zero init, γ = 1, β = 0, and α = 0, so the block passes h straight through.',
+      say: 'At zero init, γ = 1, β = 0 and α = 0, so the block outputs h unchanged.',
       state: {
         condTag: 't=0.8, cat',
         mlpSub: 'zero init',
@@ -58,7 +58,7 @@ export default {
       },
     },
     {
-      say: 'Condition c maps through an MLP to shared γ and β that scale and shift every token.',
+      say: 'An MLP turns condition c into γ and β, which scale and shift every token.',
       state: {
         condTag: 't=0.8, cat',
         mlpSub: 'd_c → 3d',
@@ -69,7 +69,7 @@ export default {
       },
     },
     {
-      say: 'Change c and the same weights shift all tokens in lockstep—no token added.',
+      say: 'A new c gives new γ and β for all tokens. No token is added.',
       state: {
         condTag: 't=0.2, dog',
         mlpSub: 'd_c → 3d',
@@ -80,7 +80,7 @@ export default {
       },
     },
     {
-      say: 'Sequence length T stays fixed; α(c) gates how much the sublayer edits the residual.',
+      say: 'α(c) sets how much the sublayer changes h. The length T stays the same.',
       state: {
         condTag: 't=0.2, dog',
         mlpSub: 'd_c → 3d',

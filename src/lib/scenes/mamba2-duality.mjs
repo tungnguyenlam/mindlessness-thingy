@@ -34,19 +34,19 @@ export default {
   viewBox: [460, 256],
   beats: [
     {
-      say: 'At step 1, B injects token x_1 into the fixed-size recurrent state h_1.',
+      say: 'At step 1, B writes token x_1 into the recurrent state h_1, which has a fixed size.',
       state: { step: 0, dual: 0, hot: 'inject' },
     },
     {
-      say: 'Each new token fades h_{t-1} by A and overwrites the same state in place.',
+      say: 'For each new token, A shrinks the old state and B·x_t is added, in the same memory.',
       state: { step: 2, dual: 0, hot: 'state' },
     },
     {
-      say: 'By step 4, h_t still holds just n × d_s numbers while a KV cache would have grown 4×.',
+      say: 'By step 4, h_t still holds n × d_s numbers, while a KV cache is 4× its first size.',
       state: { step: 3, dual: 0, hot: 'mem' },
     },
     {
-      say: 'Unrolling the scan forms one lower-triangular matrix Y = M X for parallel training.',
+      say: 'Training unrolls the steps into one triangular matrix M, so Y = M X runs in parallel.',
       state: { step: 3, dual: 1, hot: 'dual' },
     },
   ],

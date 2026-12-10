@@ -53,19 +53,19 @@ export default {
   viewBox: [460, 258],
   beats: [
     {
-      say: 'At step 3 ("sat"), the k = 3 window holds only the last three tokens.',
+      say: 'At step 3 ("sat"), the window holds only the last k = 3 tokens.',
       state: { step: 2, hot: 'win' },
     },
     {
-      say: 'Linear in produces B, h̃, and C; B scales h̃ elementwise before the convolution.',
+      say: 'Linear in produces B, h̃ and C. B scales h̃ element by element before the convolution.',
       state: { step: 2, hot: 'gateB' },
     },
     {
-      say: 'Decode step 5 ("now") slides the 3-slot window forward and drops old tokens.',
+      say: 'At step 5 ("now"), the window has moved forward and dropped the old tokens.',
       state: { step: 4, hot: 'conv' },
     },
     {
-      say: 'C gates each channel output before Linear out—cache size stays 3 × d at any length.',
+      say: 'C scales each output channel before Linear out. The cache stays 3 × d at any length.',
       state: { step: 4, hot: 'gateC' },
     },
   ],

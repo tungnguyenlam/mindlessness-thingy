@@ -23,25 +23,25 @@ export default {
   viewBox: [460, 292],
   beats: [
     {
-      say: 'Without balancing, favourite experts (E3, E5) take most of the batch while others sit idle.',
+      say: 'Without balancing, the favoured experts (E3, E5) get most tokens and others get few.',
       state: { bias: 0, pick: 0, bal: 0 },
       from: { bias: 0, pick: 0, bal: 0 },
       tween: 700,
     },
     {
-      say: 'After each batch, nudge b_i by γ: down for overloaded experts, up for underloaded ones.',
+      say: 'After each batch, move b_i by γ: down if the expert is overloaded, up if underloaded.',
       state: { bias: 1, pick: 0, bal: 0 },
       tween: 1200,
       ms: 4200,
     },
     {
-      say: 'Selection ranks by s + b, so E7 overtakes E3 for top-2 — while the output gate still reads s alone.',
+      say: 'Top-2 selection ranks by s + b, so E7 replaces E3. The output gate still uses s alone.',
       state: { bias: 1, pick: 1, bal: 0 },
       tween: 1100,
       ms: 4600,
     },
     {
-      say: 'Over steps, every expert’s token count settles onto the average c̄ with zero auxiliary loss.',
+      say: 'Over many steps, every expert’s load approaches the average c̄ without an auxiliary loss.',
       state: { bias: 1, pick: 1, bal: 1 },
       tween: 1800,
       linear: true,

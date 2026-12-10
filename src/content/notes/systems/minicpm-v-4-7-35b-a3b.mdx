@@ -1,7 +1,7 @@
 ---
 title: "MiniCPM-V 4.7 (35B-A3B)"
 kind: system
-summary: "OpenBMB's multimodal MoE flagship: a 27-layer ViT with intra-ViT early compression and mixed 16×/4× token downsampling feeding a 40-layer Qwen3.5-35B-A3B hybrid Gated DeltaNet + gated GQA + MoE backbone."
+summary: "OpenBMB's multimodal model: a vision encoder that shrinks the image tokens partway through, feeding a 40-layer MoE language model that mixes Gated DeltaNet and attention."
 domains: [llm, moe, ssm, multimodal, attention, inference]
 prerequisites: [gated-deltanet, gqa, moe, vision-language-connector, rope, kv-cache]
 builds_on: []
@@ -18,16 +18,18 @@ sources:
   - llava-uhd-v4-paper
   - minicpm-v-4-7-1b-config
 status: draft
-updated: 2026-11-19
+updated: 2026-12-10
 ---
 
-MiniCPM-V 4.7 (`openbmb/MiniCPM-V-4.7-35B-A3B`) is the flagship checkpoint of OpenBMB's MiniCPM-V 4.7 multimodal series, pairing a 553M-parameter vision encoder with a 34.7B-parameter (`Qwen3.5-35B-A3B`) hybrid [[gated-deltanet]] and [[moe]] language backbone that activates 3.45B language parameters per token <Cite id="minicpm-v-4-7-35b-a3b-card" where="Overview; model.safetensors.index.json" />. Its sister model (`openbmb/MiniCPM-V-4.7-1B`) shares the identical vision encoder and two-stage compression pipeline on top of a dense 28-layer `Qwen3-0.6B` language model <Cite id="minicpm-v-4-7-1b-config" where="vision_config; text_config" />.
+A vision-language model has two cost problems. A detailed image produces many tokens, which make the vision encoder and the language model slow. A long context also fills the memory with an attention cache. MiniCPM-V 4.7 answers with three ideas: compress image tokens in two stages, use [[gated-deltanet]] for most language layers, and use a sparse [[moe]] so only a few experts run.
+
+The main checkpoint (`openbmb/MiniCPM-V-4.7-35B-A3B`) pairs a 553M-parameter vision encoder with a 34.7B-parameter language model (`Qwen3.5-35B-A3B`). The language model uses 3.45B parameters per token <Cite id="minicpm-v-4-7-35b-a3b-card" where="Overview; model.safetensors.index.json" />. A smaller model (`openbmb/MiniCPM-V-4.7-1B`) has the same vision encoder and compression, on a dense 28-layer `Qwen3-0.6B` language model <Cite id="minicpm-v-4-7-1b-config" where="vision_config; text_config" />.
 
 ## Whole model
 
 <ModelOverview model="minicpm-v-4-7-35b-a3b" />
 
-Every four layers in the 40-layer language stack repeat three [[gated-deltanet]] linear-attention layers followed by one [[gqa]] full-attention layer (`full_attention_interval: 4`), and every layer ends with a 256-expert sparse [[moe]] feed-forward block <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.layer_types, full_attention_interval, num_experts" />.
+The 40 language layers repeat one group of four: three [[gated-deltanet]] layers (linear attention), then one [[gqa]] full-attention layer (`full_attention_interval: 4`). Every layer ends with a sparse [[moe]] feed-forward block with 256 experts <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.layer_types, full_attention_interval, num_experts" />.
 
 <LayerStrip model="minicpm-v-4-7-35b-a3b" />
 
@@ -49,11 +51,13 @@ Every four layers in the 40-layer language stack repeat three [[gated-deltanet]]
 
 ## Two-stage visual token compression
 
-Standard vision-language models run every Vision Transformer layer over the full patch grid before a [[vision-language-connector]] downsamples the tokens at the very end. Adopted from LLaVA-UHD v4, MiniCPM-V 4.7 moves the first $4\times$ compression inside the 27-layer SigLIP2-derived ViT (`insert_layer_id: 6`, after the 7th layer), cutting ViT compute by $55.8\%$ on the remaining 20 layers <Cite id="llava-uhd-v4-paper" where="README; architecture" /> <Cite id="minicpm-v-4-7-35b-a3b-config" where="vision_config.vit_merger_config" />.
+Most vision-language models run every layer of the Vision Transformer (ViT) on the full grid of image patches. A [[vision-language-connector]] reduces the number of tokens only at the end, so the encoder does a lot of work on tokens that are later merged.
+
+MiniCPM-V 4.7 takes an idea from LLaVA-UHD v4: it does the first $4\times$ compression inside the ViT. The ViT has 27 layers and is based on SigLIP2. Compression happens after the 7th layer (`insert_layer_id: 6`), which cuts the compute of the remaining 20 layers by $55.8\%$ <Cite id="llava-uhd-v4-paper" where="README; architecture" /> <Cite id="minicpm-v-4-7-35b-a3b-config" where="vision_config.vit_merger_config" />.
 
 <ArchDiagram
   title="Intra-ViT early compression and mixed 16× / 4× downsampling"
-  caption="In 16× mode, vit_merger compresses 2×2 patch windows after the early ViT stack and model.merger compresses another 2×2 grid into the LLM width d. In 4× mode, vit_merger is bypassed so all ViT layers run at full patch resolution."
+  caption="In 16× mode, vit_merger merges each 2×2 window of patches after the early layers. Then model.merger merges another 2×2 group and maps it to the language model width d. In 4× mode, vit_merger is skipped, so all ViT layers run on every patch."
   blocks={[
     { id: 'patches', label: 'Patch embeddings', sub: 'H_p × W_p × d_vit', role: 'activation', col: 1, row: 0 },
     { id: 'early', label: 'Early ViT stack', sub: 'full patch grid', role: 'op', col: 1, row: 1 },
@@ -74,13 +78,27 @@ Standard vision-language models run every Vision Transformer layer over the full
   ]}
 />
 
-Inside `MiniCPMV4_7ViTWindowAttentionMerger` (`vit_merger`), non-overlapping $2 \times 2$ patch windows run local window self-attention (`window_kernel_size: (2, 2)`), concatenate four $1152$-dim vectors into $4608$ dimensions, and pass through $\text{LayerNorm}(4608) \to \text{Linear}(4608 \to 17216) \to \text{GELU} \to \text{Linear}(17216 \to 1152)$ plus a four-patch mean residual <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7ViTWindowAttentionMerger.forward" />. After the final ViT layer, `MiniCPMV4_7Merger` (`model.merger`) groups another $2 \times 2$ window ($4608$) through $\text{LayerNorm}(4608) \to \text{Linear}(4608 \to 4608) \to \text{GELU} \to \text{Linear}(4608 \to 2048)$ into width $d = 2048$ <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Merger.forward" />.
+The early merger (`vit_merger`, class `MiniCPMV4_7ViTWindowAttentionMerger`) works on $2 \times 2$ windows of patches that do not overlap. First the four patches of a window attend to each other (`window_kernel_size: (2, 2)`). Their vectors are then joined into one of width $4608$ ($4 \times 1152$). This goes through:
 
-When `downsample_mode="4x"` is selected for dense OCR or tiny visual details, `get_image_features` sets `use_vit_merger = False`, skipping `vit_merger` so all 27 ViT layers process the unmerged patch grid and only the post-ViT `merger` ($4\times$) runs <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Model.get_image_features" />. At the default $16\times$ compression, a $1960 \times 1960$ image ($140 \times 140 = 19,600$ patches of $14 \times 14$ pixels) becomes $35 \times 35 = 1,225$ visual tokens (`max_VisTokens: 1225`) <Cite id="minicpm-v-4-7-35b-a3b-card" where="Overview; preprocessor_config.json" />.
+$$\text{LayerNorm} \to \text{Linear}(4608 \to 17216) \to \text{GELU} \to \text{Linear}(17216 \to 1152)$$
+
+The mean of the four patches is added to the result as a residual <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7ViTWindowAttentionMerger.forward" />.
+
+The second merger (`model.merger`, class `MiniCPMV4_7Merger`) runs after the last ViT layer. It groups another $2 \times 2$ window into a vector of width $4608$ and maps it to the language model width $d = 2048$:
+
+$$\text{LayerNorm} \to \text{Linear}(4608 \to 4608) \to \text{GELU} \to \text{Linear}(4608 \to 2048)$$
+
+<Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Merger.forward" /> <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Merger.forward" />.
+
+Dense text in an image (OCR) or tiny details need more tokens. With `downsample_mode="4x"`, the code sets `use_vit_merger = False`. All 27 ViT layers then see every patch, and only the second merger ($4\times$) runs <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Model.get_image_features" />.
+
+In the default $16\times$ mode, a $1960 \times 1960$ image has $140 \times 140 = 19,600$ patches of $14 \times 14$ pixels. It becomes $35 \times 35 = 1,225$ visual tokens (`max_VisTokens: 1225`) <Cite id="minicpm-v-4-7-35b-a3b-card" where="Overview; preprocessor_config.json" />.
 
 ## Canvas M-RoPE for sliced images and video
 
-When an ultra-high-resolution image is split into a global thumbnail plus local spatial sub-slices, standard 3D multimodal [[rope]] resets spatial $(h, w)$ coordinates inside each slice, losing where a slice sits on the original image. MiniCPM-V 4.7 introduces `mrope_mode: "canvas"`, which computes each slice token's $(t, h, w)$ position on a unified normalized canvas of the whole image (`canvas_norm_size: 100`) <Cite id="minicpm-v-4-7-35b-a3b-config" where="mrope_mode, canvas_norm_size" /> <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Model.get_rope_index" />.
+A very large image is cut into one small overview (a thumbnail) and several slices. Standard multimodal [[rope]] gives each token a time, height and width position $(t, h, w)$. It restarts height and width in every slice, so the model cannot tell where a slice belongs in the image.
+
+MiniCPM-V 4.7 uses `mrope_mode: "canvas"`. Every slice token gets its position on one shared canvas that covers the whole image, scaled to a fixed size (`canvas_norm_size: 100`) <Cite id="minicpm-v-4-7-35b-a3b-config" where="mrope_mode, canvas_norm_size" /> <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Model.get_rope_index" />.
 
 <ShapeFlow
   title="Partial rotary and interleaved Canvas M-RoPE on one query/key head"
@@ -92,11 +110,13 @@ When an ultra-high-resolution image is split into a global thumbnail plus local 
   ]}
 />
 
-Only the first $25\%$ of each $256$-dim query or key head ($64$ dims, or $32$ frequency pairs) is rotated (`partial_rotary_factor: 0.25`, $\theta = 10,000,000$), while $192$ dims pass through unrotated <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.rope_parameters" />. Across those $32$ pairs, temporal, height, and width frequencies (`mrope_section: [11, 11, 10]`) are interleaved (`mrope_interleaved: true`) <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.rope_parameters" />. For a slice at grid index $(r, c)$ in an $(R, C)$ grid of $(H_s, W_s)$ tokens, token $(i, j)$ receives canvas height $\lfloor r \cdot \frac{100}{R} + i \cdot \frac{100}{R \cdot H_s} \rfloor$ and width $\lfloor c \cdot \frac{100}{C} + j \cdot \frac{100}{C \cdot W_s} \rfloor$ <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Model.get_rope_index" />.
+Only part of each head carries position. The first $25\%$ of a $256$-wide query or key head is rotated (`partial_rotary_factor: 0.25`, $\theta = 10,000,000$). That is $64$ dimensions, or $32$ frequency pairs, and the other $192$ are left unchanged <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.rope_parameters" />. The $32$ pairs are shared between time, height and width (`mrope_section: [11, 11, 10]`), mixed in alternating order (`mrope_interleaved: true`) <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.rope_parameters" />.
+
+Take a slice at position $(r, c)$ in a grid of $R \times C$ slices, each with $H_s \times W_s$ tokens. Its token $(i, j)$ gets canvas height $\lfloor r \cdot \frac{100}{R} + i \cdot \frac{100}{R \cdot H_s} \rfloor$ and width $\lfloor c \cdot \frac{100}{C} + j \cdot \frac{100}{C \cdot W_s} \rfloor$ <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7Model.get_rope_index" />.
 
 ## Hybrid Gated DeltaNet and gated GQA backbone
 
-By delegating 30 of its 40 layers to [[gated-deltanet]] (`Qwen3_5MoeGatedDeltaNet`) and keeping [[gqa]] (`Qwen3_5MoeAttention`) in only 10 layers (`3, 7, 11, ..., 39`), the backbone bounds its recurrent state while retaining exact long-range retrieval every fourth layer <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.layer_types" />.
+A cache in all 40 layers would grow quickly with long contexts. So 30 layers use [[gated-deltanet]] (`Qwen3_5MoeGatedDeltaNet`), which keeps a fixed-size state. Only 10 layers (`3, 7, 11, ..., 39`) use [[gqa]] attention (`Qwen3_5MoeAttention`). These can look back at any earlier token exactly, once every four layers <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.layer_types" />.
 
 <Calc
   title="Per-layer and total state memory across 40 hybrid layers"
@@ -113,21 +133,37 @@ By delegating 30 of its 40 layers to [[gated-deltanet]] (`Qwen3_5MoeGatedDeltaNe
   note="One sequence. The 30 Gated DeltaNet layers keep a fixed FP32 state (S_t plus a 3-step conv buffer), 61.4 MB in all whatever the context length. Only the 10 GQA layers grow with T, by 20 KB per token in BF16."
 />
 
-In each Gated DeltaNet layer, $h_t \in \mathbb{R}^{2048}$ projects to $n_{qk} = 16$ query and key heads of width $d_{qk} = 128$ ($2048$ each, L2-normalized and repeated $2\times$ to match $32$ value heads) and $n_v = 32$ value heads of width $d_v = 128$ ($4096$), passes through a causal depthwise $\text{Conv1d}$ of kernel $k = 4$ over all $8192$ channels, and updates the FP32 matrix state $S_t \in \mathbb{R}^{32 \times 128 \times 128}$ via $S_t = \alpha_t S_{t-1} + \beta_t (v_t - S_{t-1} k_t) k_t^\top$ before gated normalization $\text{RMSNorm}(S_t q_t) \odot \text{SiLU}(z_t)$ <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeGatedDeltaNet.forward" />.
+Each Gated DeltaNet layer projects $h_t \in \mathbb{R}^{2048}$ into:
 
-In the 10 full-attention layers, `head_dim` is $256$—twice $d / n_h = 128$—so $16$ query heads span $4096$ dimensions while $2$ [[kv-cache]] heads span $512$ dimensions ($8:1$ GQA) <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.head_dim, num_attention_heads, num_key_value_heads" />. With `attn_output_gate: true`, `q_proj` outputs $8192$ dimensions ($2 \times 4096$), splitting off a query-conditioned gate $g_Q$ that scales the attention output via $\sigma(g_Q) \odot \text{Attn}(Q, K, V)$ before `o_proj` ($4096 \to 2048$) <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeAttention.forward" />. Every layer's [[moe]] block routes tokens to the top $8$ of $256$ SwiGLU experts ($d_e = 512$) via softmax and adds one shared expert (`shared_expert_intermediate_size: 512`) gated by $\sigma(w_{\text{shared}}^\top u_t)$ <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeSparseMoeBlock.forward" />.
+| Heads | Count × width | Total width |
+| --- | --- | --- |
+| Query | $n_{qk} \times d_{qk} = 16 \times 128$ | $2048$ |
+| Key | $n_{qk} \times d_{qk} = 16 \times 128$ | $2048$ |
+| Value | $n_v \times d_v = 32 \times 128$ | $4096$ |
+
+Query and key heads are L2-normalized and repeated $2\times$ to match the value heads. All $8192$ channels pass through a causal depthwise $\text{Conv1d}$ of kernel $k = 4$. The layer then updates its FP32 state $S_t \in \mathbb{R}^{32 \times 128 \times 128}$ and gates the normalized readout:
+
+$$S_t = \alpha_t S_{t-1} + \beta_t (v_t - S_{t-1} k_t) k_t^\top, \qquad \text{RMSNorm}(S_t q_t) \odot \text{SiLU}(z_t)$$
+
+$\alpha_t$ is the forget gate, $\beta_t$ the write strength, $z_t$ another projection <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeGatedDeltaNet.forward" />.
+
+In the 10 attention layers, heads are $256$ wide, twice $d / n_h = 128$. So $16$ query heads span $4096$ and $2$ [[kv-cache]] heads span $512$ ($8:1$ GQA) <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.head_dim, num_attention_heads, num_key_value_heads" />.
+
+Their output is gated (`attn_output_gate: true`): `q_proj` outputs $8192$ dimensions ($2 \times 4096$), and half of them form a gate $g_Q$. The output $\sigma(g_Q) \odot \text{Attn}(Q, K, V)$ then goes through `o_proj` ($4096 \to 2048$) <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeAttention.forward" />.
+
+Every [[moe]] block softmax-routes a token to $8$ of $256$ SwiGLU experts ($d_e = 512$) and adds one shared expert (`shared_expert_intermediate_size: 512`), scaled by the gate $\sigma(w_{\text{shared}}^\top u_t)$, where $u_t$ is the block's input <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeSparseMoeBlock.forward" />.
 
 <Callout type="pitfall">
-Although `text_config` contains `"mtp_num_hidden_layers": 1`, the main BF16 checkpoint ships zero `mtp.*` tensors in `model.safetensors.index.json`, and `MiniCPMV4_7PreTrainedModel` explicitly sets `_keys_to_ignore_on_load_unexpected = [r"^mtp.*"]` <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7PreTrainedModel" />. Speculative decoding instead uses the separate 5-layer DSpark checkpoint (`openbmb/MiniCPM-V-4.7-35B-A3B-DSpark`) <Cite id="minicpm-v-4-7-35b-a3b-dspark-card" where="README" />.
+Although `text_config` contains `"mtp_num_hidden_layers": 1`, the main BF16 checkpoint has no `mtp.*` tensors in `model.safetensors.index.json`, and `MiniCPMV4_7PreTrainedModel` sets `_keys_to_ignore_on_load_unexpected = [r"^mtp.*"]` <Cite id="minicpm-v-4-7-modeling" where="MiniCPMV4_7PreTrainedModel" />. Speculative decoding instead uses the separate 5-layer DSpark checkpoint (`openbmb/MiniCPM-V-4.7-35B-A3B-DSpark`) <Cite id="minicpm-v-4-7-35b-a3b-dspark-card" where="README" />.
 </Callout>
 
 ## Inference: LES, layer-wise quantization, and DSpark
 
-Because $93.4\%$ of the language backbone's parameters ($32.36\text{B}$ of $34.66\text{B}$) live in the 256 routed experts per layer while only 8 experts ($3.125\%$) run per token, OpenBMB pairs the model with three inference optimizations across `llama.cpp-omni`, SGLang, and vLLM <Cite id="minicpm-v-4-7-35b-a3b-card" where="Inference; Deployment" />.
+Most of the language model is in the routed experts: $32.36\text{B}$ of $34.66\text{B}$ parameters, or $93.4\%$. But a token uses only 8 of the 256 experts per layer ($3.125\%$). So the main cost on a small machine is getting the right expert weights in time. OpenBMB offers three ways to speed up inference with `llama.cpp-omni`, SGLang and vLLM <Cite id="minicpm-v-4-7-35b-a3b-card" where="Inference; Deployment" />.
 
 <ArchDiagram
   title="Lookahead Expert Scheduling (LES) and DSpark speculative decoding"
-  caption="LES uses an early layer's hidden state h_l to predict expert routing at layer l + N and prefetch expert weights asynchronously, while the 5-layer DSpark drafter proposes multiple candidate tokens verified in one target forward pass."
+  caption="LES uses the hidden state h_l of an earlier layer to guess which experts layer l + N will need, and loads their weights early. Separately, the 5-layer DSpark drafter proposes several tokens, which the main model checks in one forward pass."
   blocks={[
     { id: 'hl', label: 'Hidden state h_l', sub: 'T × d at layer l', role: 'activation', col: 0, row: 0 },
     { id: 'look', label: 'Lookahead router', sub: 'gate_(l+N) · h_l → top-K_r', role: 'route', col: 0, row: 1 },
@@ -146,12 +182,12 @@ Because $93.4\%$ of the language backbone's parameters ($32.36\text{B}$ of $34.6
   ]}
 />
 
-- **Lookahead Expert Scheduling (`LES`)**: Because residual updates across adjacent layers are small, `llama.cpp-omni` multiplies the hidden state at layer $l$ by the router matrix of layer $l + N$ ($N \in [1, 8]$) to predict its top-8 experts ahead of time and prefetch their weights into cache before layer $l + N$ executes, improving CPU decode speed by $49.1\%$ (`21.6 → 32.2 tok/s`) and hybrid CPU+GPU decode speed by $76.6\%$ (`14.1 → 24.9 tok/s`) <Cite id="minicpm-v-4-7-les-docs" where="Principle; Benchmark Results" />.
-- **Layer-wise sensitivity quantization**: Rather than uniform bit-width across all 40 layers, OpenBMB profiles per-layer quantization error and keeps sensitive layers and shared/router projections at higher precision in the official `GGUF` (`Q4_K_M` at $22.0\text{ GB}$ down to `Q2_K` at $13.3\text{ GB}$) and `AWQ` (`24 GB`) checkpoints <Cite id="minicpm-v-4-7-35b-a3b-card" where="Model Zoo; Quantization" />.
-- **DSpark speculative decoding (`MiniCPM-V-4.7-35B-A3B-DSpark`)**: A dedicated 5-layer `Qwen3_5MoeForCausalLM` drafter (`4.40B` parameters, keeping the same 256-expert MoE geometry and $248,144$ vocabulary) drafts tokens for target verification in SGLang (`--speculative-algorithm EAGLE`), reaching up to $2.25\times$ decoding speedup <Cite id="minicpm-v-4-7-35b-a3b-dspark-card" where="config.json; Usage" />.
+- **Lookahead Expert Scheduling (`LES`)**: the hidden state changes little from one layer to the next. So `llama.cpp-omni` multiplies the hidden state at layer $l$ by the router matrix of layer $l + N$ ($N \in [1, 8]$). This predicts the top-8 experts early, and their weights are loaded before layer $l + N$ runs. CPU decoding becomes $49.1\%$ faster (`21.6 → 32.2 tok/s`), and CPU+GPU decoding $76.6\%$ faster (`14.1 → 24.9 tok/s`) <Cite id="minicpm-v-4-7-les-docs" where="Principle; Benchmark Results" />.
+- **Quantization that differs by layer**: OpenBMB does not use the same bit width for all 40 layers. It measures the quantization error of each layer. Sensitive layers and the shared expert and router weights keep higher precision. This applies to the official `GGUF` checkpoints (from `Q4_K_M` at $22.0\text{ GB}$ down to `Q2_K` at $13.3\text{ GB}$) and `AWQ` (`24 GB`) <Cite id="minicpm-v-4-7-35b-a3b-card" where="Model Zoo; Quantization" />.
+- **DSpark speculative decoding (`MiniCPM-V-4.7-35B-A3B-DSpark`)**: a separate 5-layer `Qwen3_5MoeForCausalLM` model proposes tokens, and the main model checks them. It has `4.40B` parameters, with the same 256-expert MoE shape and the same $248,144$ vocabulary. It runs in SGLang (`--speculative-algorithm EAGLE`) and makes decoding up to $2.25\times$ faster <Cite id="minicpm-v-4-7-35b-a3b-dspark-card" where="config.json; Usage" />.
 
 ## Tokenizer
 
 <Tokenizer model="minicpm-v-4-7-35b-a3b" />
 
-MiniCPM-V 4.7 uses the [[minicpm-v-4-7-tokenizer]], a 248,144-token [[byte-level-bpe]] vocabulary (`248,044` base tokens plus `100` added control tokens for ChatML, `<think>`, `<slice>`, `<|image_pad|>`, and duplex audio) with untied input and output embeddings <Cite id="minicpm-v-4-7-35b-a3b-tokenizer" where="tokenizer.json" /> <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.vocab_size, tie_word_embeddings" />.
+MiniCPM-V 4.7 uses the [[minicpm-v-4-7-tokenizer]], a [[byte-level-bpe]] vocabulary of 248,144 tokens. It has `248,044` base tokens and `100` added control tokens, for chat turns (ChatML), `<think>`, `<slice>`, `<|image_pad|>` and two-way (duplex) audio. The input and output embeddings are separate (untied) <Cite id="minicpm-v-4-7-35b-a3b-tokenizer" where="tokenizer.json" /> <Cite id="minicpm-v-4-7-35b-a3b-config" where="text_config.vocab_size, tie_word_embeddings" />.

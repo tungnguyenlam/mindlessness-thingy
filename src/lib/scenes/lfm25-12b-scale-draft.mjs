@@ -4,19 +4,19 @@ export default {
   viewBox: [460, 260],
   beats: [
     {
-      say: 'LFM2.5-350M sets the 16-layer hybrid template: 10 gated convs and 6 GQA layers with 8 KV heads.',
+      say: 'Start from LFM2.5-350M: 16 layers, 10 gated convs and 6 GQA layers with 8 KV heads.',
       state: { widen: 0, post: 0, dspark: 0, hot: 'start' },
     },
     {
-      say: '1.2B-Instruct doubles hidden width (2,048) and Q heads (32) while keeping 8 KV heads (4:1 sharing).',
+      say: '1.2B-Instruct doubles the width and query heads but keeps 8 KV heads, so 4 queries share one.',
       state: { widen: 1, post: 0, dspark: 0, hot: 'widen' },
     },
     {
-      say: '28T pretraining tokens feed SFT, preference alignment, and multi-stage RL for chat and tool use.',
+      say: 'After 28T tokens of pretraining, SFT, preference alignment and multi-stage RL teach chat and tools.',
       state: { widen: 1, post: 1, dspark: 0, hot: 'post' },
     },
     {
-      say: 'An optional 296M DSpark drafter verifies candidate tokens in parallel for ~2.1× faster SGLang decode.',
+      say: 'An optional 296M drafter, DSpark, guesses tokens that the model checks together: ~2.1× faster in SGLang.',
       state: { widen: 1, post: 1, dspark: 1, hot: 'dspark' },
     },
   ],

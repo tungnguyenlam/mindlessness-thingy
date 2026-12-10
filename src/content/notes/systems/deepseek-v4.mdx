@@ -1,7 +1,7 @@
 ---
 title: "DeepSeek-V4"
 kind: system
-summary: "DeepSeek's 2026 million-token-context models (V4-Pro 1.6T, V4-Flash 284B). They replace MLA with compressed sparse attention over a single shared KV head and drop node-limited routing."
+summary: "DeepSeek's 2026 million-token-context models (V4-Pro 1.6T, V4-Flash 284B). They replace MLA with compressed sparse attention over a single shared KV head, and let the router pick experts on any node."
 domains: []
 prerequisites: [mhc]
 builds_on: [deepseek-v3-2]
@@ -9,14 +9,16 @@ contrasts_with: []
 related: [mhc]
 sources: [deepseek-v4-report, deepseek-v4-pro-config, deepseek-v4-flash-config, mhc-paper]
 status: draft
-updated: 2026-10-21
+updated: 2026-12-10
 ---
 
-DeepSeek-V4 is the April 2026 family: V4-Pro, with 1.6T parameters and 49B active per token, and V4-Flash, with 284B and 13B <Cite id="deepseek-v4-report" where="Abstract" />. It rebuilds the parts of [[deepseek-v3-2]] that grew expensive at million-token context: attention becomes Compressed Sparse Attention over a single shared key-value head, the residual stream is widened by [[mhc]], and the MoE router loses its node limits.
+At a million tokens of context, parts of [[deepseek-v3-2]] become too expensive. DeepSeek-V4, released in April 2026, rebuilds them. Attention becomes Compressed Sparse Attention, which reads from a single shared key-value head. The residual stream is widened by [[mhc]]. The MoE router can now pick experts on any node.
+
+The family has two models. V4-Pro has 1.6T parameters with 49B active per token, and V4-Flash has 284B with 13B active <Cite id="deepseek-v4-report" where="Abstract" />.
 
 ## The whole model
 
-Each of the 61 layers is still a pre-norm [[transformer-block]]: sparse attention, then a [[deepseek-moe]] feed-forward — MoE in every block, no dense layers <Cite id="deepseek-v4-report" where="§4.2.1" />. [[mhc]] wraps the residual those sub-layers share. The tabs open each part down to its projections, including the mHC maps.
+Each of the 61 layers is still a pre-norm [[transformer-block]]: sparse attention, then a [[deepseek-moe]] feed-forward. Every block uses MoE, so there are no dense layers <Cite id="deepseek-v4-report" where="§4.2.1" />. [[mhc]] wraps the residual connection that these two parts share. The tabs open each part down to its projections, including the mHC maps.
 
 <ModelOverview model="deepseek-v4" />
 
@@ -26,7 +28,7 @@ Each of the 61 layers is still a pre-norm [[transformer-block]]: sparse attentio
 
 ## At a glance
 
-The full table, then only what changed from V3.2, then the smaller sibling.
+These tables show the full Pro model, then only what changed from V3.2, then the smaller Flash model.
 
 <ModelSpec model="deepseek-v4" />
 
@@ -47,7 +49,7 @@ The full table, then only what changed from V3.2, then the smaller sibling.
 />
 
 <Callout type="pitfall">
-The report's abstract and §4.1 say training used "more than 32T" tokens. §1 and §4.2.2 give per-model figures — 33T for Pro, 32T for Flash — and the model data uses those.
+The report's abstract and §4.1 say training used "more than 32T" tokens. §1 and §4.2.2 give a figure for each model, 33T for Pro and 32T for Flash. The model data uses those.
 </Callout>
 
 ## What is new
@@ -68,13 +70,17 @@ The report's abstract and §4.1 say training used "more than 32T" tokens. §1 an
   ]}
 />
 
-V3.2's [[dsa]] kept MLA and had a lightning indexer pick which cached latent keys each query reads. V4 keeps the indexer idea and throws the latent away. Each layer has one shared key-value head that all query heads read, the indexer picks the top tokens per query, and a sliding window of recent tokens is always attended <Cite id="deepseek-v4-report" where="§2.3.1–§2.3.4" />.
+V3.2's [[dsa]] kept MLA, and a lightning indexer picked which cached latent keys each query reads. V4 keeps the indexer but removes the latent. Each layer has one key-value head that all query heads share. The indexer picks the top tokens for each query, and a sliding window of recent tokens is always read <Cite id="deepseek-v4-report" where="§2.3.1–§2.3.4" />.
 
-Queries are squeezed through a low-rank map, and the head outputs go through a grouped output projection that maps heads back to the residual width in groups <Cite id="deepseek-v4-report" where="§2.3.1" />. RoPE touches only the last 64 dims of each head <Cite id="deepseek-v4-report" where="§2.3.3" />; a compressed variant of RoPE, at its own base frequency, handles the compressed sequence <Cite id="deepseek-v4-pro-config" where="compress_rope_theta" />. Interleaved with the sparse layers, Heavily Compressed Attention attends over a sequence compressed by a much larger factor, giving every position a cheap view of the whole prompt <Cite id="deepseek-v4-report" where="§2.3, §4.2.1" />.
+Queries are built through a narrow (low-rank) map. The output projection works on groups of heads and maps each group back to the residual width <Cite id="deepseek-v4-report" where="§2.3.1" />. RoPE touches only the last 64 dims of each head <Cite id="deepseek-v4-report" where="§2.3.3" />. A compressed variant of RoPE, at its own base frequency, handles the compressed sequence <Cite id="deepseek-v4-pro-config" where="compress_rope_theta" />.
+
+Some layers use Heavily Compressed Attention instead, which compresses the sequence much more strongly. These layers alternate with the sparse ones and give every position a cheap view of the whole prompt <Cite id="deepseek-v4-report" where="§2.3, §4.2.1" />.
 
 ### A wider residual stream: mHC
 
-The residual that every sub-layer shares is no longer one vector of width $d$. [[mhc]] keeps $n_{hc}$ copies of it, mixes those copies with a matrix forced onto doubly stochastic matrices, and still feeds attention and the feed-forward network a single $d$-vector, so their FLOPs do not grow <Cite id="deepseek-v4-report" where="§2.2; §4.2.1" />. The overview's mHC tab draws the three maps $A$, $B$ and $C$ with this model's sizes; both Pro and Flash use the same expansion and the same Sinkhorn budget, which the spec table above records.
+The residual stream, which every sub-layer adds to, is no longer one vector of width $d$. [[mhc]] keeps $n_{hc}$ copies of it. It mixes the copies with a matrix that is forced to be doubly stochastic, meaning each row and each column sums to 1. Attention and the feed-forward network still receive a single vector of width $d$, so their FLOPs do not grow <Cite id="deepseek-v4-report" where="§2.2; §4.2.1" />.
+
+The overview's mHC tab draws the three maps $A$, $B$ and $C$ with this model's sizes. Pro and Flash use the same number of copies and the same number of Sinkhorn iterations, listed in the table above.
 
 ### Routing without node limits, with hashes
 
@@ -89,7 +95,9 @@ The residual that every sub-layer shares is no longer one vector of width $d$. [
   ]}
 />
 
-The router keeps [[aux-loss-free-balancing]] — per-expert biases steer selection without entering the gating weight — and drops the constraint that each token's experts live on a handful of nodes <Cite id="deepseek-v4-report" where="§2.1" />. Affinity becomes √softplus of the raw score instead of a sigmoid <Cite id="deepseek-v4-report" where="§2.1" />. In the first three MoE layers the learned router is bypassed entirely: experts are chosen by hashing the token ID <Cite id="deepseek-v4-report" where="§2.1" />. During training, a loss spike can trigger Anticipatory Routing, which routes from a slightly stale copy of the router for a stretch of steps <Cite id="deepseek-v4-report" where="§2.4.3" />.
+The router keeps [[aux-loss-free-balancing]], where a bias per expert affects which experts are chosen but not their weights. It no longer requires each token's experts to sit on a few nodes <Cite id="deepseek-v4-report" where="§2.1" />. The affinity score is now √softplus of the raw score instead of a sigmoid <Cite id="deepseek-v4-report" where="§2.1" />.
+
+In the first three MoE layers the learned router is bypassed entirely: experts are chosen by hashing the token ID <Cite id="deepseek-v4-report" where="§2.1" />. If the training loss suddenly jumps, a method called Anticipatory Routing can take over. For a number of steps, it routes with a slightly older copy of the router <Cite id="deepseek-v4-report" where="§2.4.3" />.
 
 ### A million-token context, trained from scratch
 
@@ -103,21 +111,21 @@ The router keeps [[aux-loss-free-balancing]] — per-expert biases steer selecti
   ]}
 />
 
-Both models are trained for the long context rather than extended into it: the sequence length grows 4K → 16K → 64K → 1M, and sparse attention is introduced at the 64K stage <Cite id="deepseek-v4-report" where="§4.2.2" />. A learnable attention sink gives very long sequences somewhere cheap to dump attention mass, which keeps the softmax stable at a million tokens <Cite id="deepseek-v4-report" where="§2.3.3" />.
+Both models learn long contexts during training, instead of being extended afterwards. The sequence length grows in stages, 4K → 16K → 64K → 1M, and sparse attention starts at the 64K stage <Cite id="deepseek-v4-report" where="§4.2.2" />. A query sometimes has nothing useful to read, but a softmax must still give its weights somewhere to go. A learnable attention sink takes that spare weight, which keeps the softmax stable at a million tokens <Cite id="deepseek-v4-report" where="§2.3.3" />.
 
-The released instruct checkpoints carry FP4 mixture-of-experts weights quantized under FP8 blocks, with the base model kept in FP8 — the training recipe of [[fp8-training]] pushed one step further <Cite id="deepseek-v4-report" where="§5.2.1" />.
+In the released instruct checkpoints, the expert weights are stored in FP4 and the rest in FP8. The base model stays in FP8. This takes the low-precision approach of [[fp8-training]] one step further <Cite id="deepseek-v4-report" where="§5.2.1" />.
 
 ## What it reuses
 
-- [[deepseek-moe]] — fine-grained routed experts plus a shared expert every token uses; top-6 of 384 in Pro <Cite id="deepseek-v4-pro-config" where="n_routed_experts, num_experts_per_tok" />.
-- [[aux-loss-free-balancing]] — bias-based balancing, unchanged; the bias step is 0.001 <Cite id="deepseek-v4-report" where="§4.2.2" />.
-- [[mtp]] — kept identical to V3 at depth 1 <Cite id="deepseek-v4-report" where="§2.1" />.
-- [[fp8-training]] — FP8 training with UE8M0 scales and 128×128 weight blocks <Cite id="deepseek-v4-pro-config" where="quantization_config" />.
-- [[mhc]] — residual copies around every sub-layer, Sinkhorn-projected mixing <Cite id="deepseek-v4-report" where="§2.2; §4.2.1" />.
-- [[transformer-block]] — the pre-norm block, with mHC wrapped around its residual path.
+- [[deepseek-moe]]: many small routed experts plus a shared expert that every token uses. Pro picks the top 6 of 384 <Cite id="deepseek-v4-pro-config" where="n_routed_experts, num_experts_per_tok" />.
+- [[aux-loss-free-balancing]]: bias-based balancing, unchanged, with a bias step of 0.001 <Cite id="deepseek-v4-report" where="§4.2.2" />.
+- [[mtp]]: the same as in V3, with depth 1 <Cite id="deepseek-v4-report" where="§2.1" />.
+- [[fp8-training]]: FP8 training with UE8M0 scales and 128×128 weight blocks <Cite id="deepseek-v4-pro-config" where="quantization_config" />.
+- [[mhc]]: residual copies around every sub-layer, mixed with Sinkhorn-projected matrices <Cite id="deepseek-v4-report" where="§2.2; §4.2.1" />.
+- [[transformer-block]]: the pre-norm block, with mHC wrapped around its residual path.
 
 ## Tokenizer
 
 <Tokenizer model="deepseek-v4" />
 
-The report states only that the vocabulary size stays at 128K <Cite id="deepseek-v4-report" where="§4.1" />, and the config matches the family's embedding rows; no source documents the tokenizer files separately. The card above shows the tokenizer the model data inherits down the V3 lineage; how it splits text is in [[deepseek-v3-tokenizer]].
+The report states only that the vocabulary size stays at 128K <Cite id="deepseek-v4-report" where="§4.1" />. The config has the same number of embedding rows as the earlier models, and no source documents V4's tokenizer files. The card above therefore assumes the V3 tokenizer. [[deepseek-v3-tokenizer]] shows how it splits text.

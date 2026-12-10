@@ -28,7 +28,7 @@ export default {
     { say: 'Tokens route to experts step by step. Each cached expert counts steps since use, r, and uses so far, f.', state: { tt: 6, lru: 0, ml: 0, out: 0 }, from: { tt: 0.6 }, tween: 4200, linear: true, ms: 5600 },
     { say: 'Step 7 routes to E7, but all three VRAM slots are full. One cached expert must go.', state: { tt: 7, lru: 0, ml: 0, out: 0 }, tween: 900 },
     { say: 'LRU evicts the largest r: E1, although it ran in four of the six steps.', state: { tt: 7, lru: 1, ml: 0, out: 0 }, tween: 1200, ms: 4200 },
-    { say: 'FlashMoE feeds 1/r and f/max(f) to a small network that predicts the next use. E9 scores furthest, so E9 goes.', state: { tt: 7, lru: 1, ml: 1, out: 0 }, tween: 1600, ms: 5200 },
+    { say: 'FlashMoE’s small network predicts each next use from 1/r and f/max(f). E9’s is furthest, so E9 goes.', state: { tt: 7, lru: 1, ml: 1, out: 0 }, tween: 1600, ms: 5200 },
     { say: 'Step 8 needs E1 again. LRU must reload it from SSD; FlashMoE still holds it in VRAM.', state: { tt: 8, lru: 1, ml: 1, out: 1 }, tween: 1000, ms: 5000 },
   ],
   draw({ tt, lru, ml, out }) {

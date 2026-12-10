@@ -5,4 +5,4 @@ year: 2026
 url: https://huggingface.co/LiquidAI/LFM2.5-350M/blob/main/config.json
 type: config
 accessed: 2026-10-16
-notes: intermediate_size is 6656; LFM2 report Table 1 listed 4608 for LFM2-350M.
+notes: "intermediate_size is 6656. Table 1 of the LFM2 report listed 4608 for LFM2-350M."

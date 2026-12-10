@@ -21,19 +21,19 @@ export default {
   viewBox: [460, 268],
   beats: [
     {
-      say: 'Quality network scores each frame q̃: trusted outside (0.9), near zero behind occlusions.',
+      say: 'A quality network gives each frame a score q̃: high when visible, near 0 when hidden.',
       state: { tau: 0, showFlow: 0, qOn: 1, phase: 0 },
     },
     {
-      say: 'At τ = 0, x₀ mixes q̃·ȳ + (1−q̃)·ε: visible frames stay pinned, occluded ones start from noise.',
+      say: 'The start x₀ = q̃·ȳ + (1−q̃)·ε: visible frames start near ȳ, hidden ones near noise.',
       state: { tau: 0, showFlow: 1, qOn: 1, phase: 1 },
     },
     {
-      say: 'At τ = 0.5, velocity scales as (1−q̃): occluded frames travel fast to bridge the gap.',
+      say: 'Speed scales with (1−q̃), so hidden frames move a lot and visible frames barely move.',
       state: { tau: 0.5, showFlow: 1, qOn: 1, phase: 2 },
     },
     {
-      say: 'At τ = 1.0 (20 Euler steps), clean motion locks onto trusted ȳ and fills the hidden gap.',
+      say: 'At τ = 1, after 20 Euler steps, motion follows the trusted ȳ and the gap is filled.',
       state: { tau: 1, showFlow: 1, qOn: 1, phase: 3 },
     },
   ],

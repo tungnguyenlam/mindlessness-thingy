@@ -9,10 +9,10 @@ contrasts_with: [gqa]
 related: []
 sources: [mqa-paper]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-The [[kv-cache]] grows with the number of key and value heads, and for [[mha]] there is one pair per query head. Multi-query attention (MQA) keeps all $n_h$ query heads and gives them one key head and one value head to share <Cite id="mqa-paper" where="§3" />. What each decoding step has to reload shrinks by a factor of $n_h$.
+The [[kv-cache]] grows with the number of key and value heads, and for [[mha]] there is one pair per query head. Multi-query attention (MQA) keeps all $n_h$ query heads and gives them one key head and one value head to share <Cite id="mqa-paper" where="§3" />. So each decoding step has to reload $n_h$ times less from the cache.
 
 <Scene
   name="mqa-share"
@@ -54,7 +54,7 @@ The [[kv-cache]] grows with the number of key and value heads, and for [[mha]] t
 
 ## How much it saves
 
-Multi-head attention adds $2 n_h d_h$ numbers to the cache per token per layer. MQA adds $2 d_h$: the head dimension survives, the head count does not. The paper's bandwidth analysis says the same thing — the term that reloads keys and values each step shrinks by a factor of $n_h$ <Cite id="mqa-paper" where="§3.1" />.
+Multi-head attention adds $2 n_h d_h$ numbers to the cache per token per layer, where $d_h$ is the head dimension. MQA adds only $2 d_h$, because the head count $n_h$ drops out. The paper's bandwidth analysis agrees: the cost of reloading keys and values each step shrinks by a factor of $n_h$ <Cite id="mqa-paper" where="§3.1" />.
 
 <Calc
   title="Numbers cached per token, all layers"
@@ -90,6 +90,6 @@ Shazeer measured the trade on WMT14 English-German, comparing an 8-head baseline
   ]}
 />
 
-The step times come from incremental decoding of 128-token sequences in a batch of 1024 <Cite id="mqa-paper" where="§4.3" />; the ratio is the point, since the absolute numbers move with hardware. Quality dipped slightly, and stayed closer to the baseline than any variant that cut the head count or the head width instead <Cite id="mqa-paper" where="§4.2" />.
+The step times come from incremental decoding of 128-token sequences in a batch of 1024 <Cite id="mqa-paper" where="§4.3" />. Compare their ratio, because the absolute times depend on the hardware. Quality dipped slightly, but stayed closer to the baseline than any variant that cut the head count or the head width instead <Cite id="mqa-paper" where="§4.2" />.
 
-The saving is bandwidth, not arithmetic: every query head still attends over every past token <Cite id="mqa-paper" where="§3.1" />. [[gqa]] sits in between, giving each group of heads its own key and value.
+MQA saves memory bandwidth, not arithmetic, because every query head still attends over every past token <Cite id="mqa-paper" where="§3.1" />. [[gqa]] sits in between, giving each group of heads its own key and value.

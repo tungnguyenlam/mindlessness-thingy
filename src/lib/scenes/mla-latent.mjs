@@ -41,8 +41,8 @@ export default {
     { say: 'Only the latent goes into the cache, with one small RoPE key that all heads share.', state: { sq: 1, T: 1, ex: 0, ab: 0, cmp: 0 }, tween: 1200 },
     { say: 'Every token adds one short row: d_c + d_h^R numbers, however many heads there are.', state: { sq: 1, T: 5, ex: 0, ab: 0, cmp: 0 }, tween: 2400, linear: true, ms: 4000 },
     { say: 'MHA would keep a key and a value for every head: 2·n_h·d_h numbers, the long faint row.', state: { sq: 1, T: 5, ex: 0, ab: 0, cmp: 1 }, tween: 1000, ms: 4200 },
-    { say: 'Each head’s keys and values could be rebuilt from a latent with W^UK and W^UV.', state: { sq: 1, T: 5, ex: 1, ab: 0, cmp: 1 }, tween: 1000 },
-    { say: 'They never have to be: W^UK folds into the query, which scores the cached latents directly.', state: { sq: 1, T: 5, ex: 1, ab: 1, cmp: 1 }, tween: 1400, ms: 4600 },
+    { say: 'W^UK and W^UV could rebuild each head’s keys and values from the latent.', state: { sq: 1, T: 5, ex: 1, ab: 0, cmp: 1 }, tween: 1000 },
+    { say: 'But W^UK can be merged into the query, which then scores the cached latents directly.', state: { sq: 1, T: 5, ex: 1, ab: 1, cmp: 1 }, tween: 1400, ms: 4600 },
   ],
   draw({ sq, T, ex, ab, cmp }, { H, C, KR, qt, w }) {
     let out = '';

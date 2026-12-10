@@ -39,7 +39,7 @@ export default {
     { say: 'Keep the top 2. A softmax over just those gives two gates that add up to 1; the other six get 0.', state: { p: 0.46, imb: 0 }, tween: 1000, ms: 4200 },
     { say: 'Only the two chosen experts run. Their outputs, scaled by their gates, are added together.', state: { p: 0.97, imb: 0 }, tween: 1800, linear: true },
     { say: 'Each token picks its own pair. All 8 experts are stored, but each token runs only 2.', state: { p: 4.97, imb: 0 }, tween: 7000, linear: true, ms: 7600 },
-    { say: 'Left alone, the router keeps choosing a favourite. Balancing methods exist to spread this load.', state: { p: 4.97, imb: 1 }, tween: 600, ms: 4200 },
+    { say: 'Without a correction, the router can keep picking a favourite. Balancing spreads the load.', state: { p: 4.97, imb: 1 }, tween: 600, ms: 4200 },
   ],
   draw({ p, imb }, { scores, gates }) {
     let out = '';

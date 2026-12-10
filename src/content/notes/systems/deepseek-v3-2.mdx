@@ -1,7 +1,7 @@
 ---
 title: "DeepSeek-V3.2"
 kind: system
-summary: "DeepSeek-V3.1 plus DeepSeek Sparse Attention, added by continued training. Every other dimension is unchanged from V3."
+summary: "DeepSeek-V3.1 plus DeepSeek Sparse Attention, added by continued training. The sparse attention lowers the cost of long contexts, and every other size is the same as in V3."
 domains: []
 prerequisites: [dsa]
 builds_on: [deepseek-v3]
@@ -9,10 +9,10 @@ contrasts_with: []
 related: []
 sources: [deepseek-v3-2-report, deepseek-v3-2-config]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
-DeepSeek-V3.2 is [[deepseek-v3]] with one change: [[dsa]], a learned sparse attention that picks which past tokens each query reads. The change was grafted onto existing weights by continued training, and every other dimension of the architecture is unchanged <Cite id="deepseek-v3-2-report" where="§2" />. The point is long-context cost: full attention reads only the tokens the indexer picks, so its cost grows with the context length rather than with its square <Cite id="deepseek-v3-2-report" where="§2.3" />.
+With ordinary attention, every query reads every past token, so the cost grows with the square of the context length. DeepSeek-V3.2 is [[deepseek-v3]] with one change to fix this: [[dsa]], a learned sparse attention. A small indexer picks which past tokens each query reads, and attention reads only those. The cost then grows linearly with the context length <Cite id="deepseek-v3-2-report" where="§2.3" />. DSA was added to existing weights by continuing to train them, and the other sizes are unchanged <Cite id="deepseek-v3-2-report" where="§2" />.
 
 ## The whole model
 
@@ -26,7 +26,7 @@ Each layer is the same pre-norm [[transformer-block]] as in V3: [[mla]] attentio
 
 ## At a glance
 
-The full table, then only what changed from V3. The diff is three indexer fields; everything else is inherited.
+The first table is the full model. The second shows only what changed from V3, which is three indexer fields.
 
 <ModelSpec model="deepseek-v3-2" />
 
@@ -45,28 +45,30 @@ The full table, then only what changed from V3. The diff is three indexer fields
   ]}
 />
 
-The two stages above are the whole change: DSA was grafted on by continued training, not by retraining the model. What it does step by step is in [[dsa]]; what matters here is the wiring. A small lightning indexer scores every past token for each query, full attention reads only the top tokens it picked <Cite id="deepseek-v3-2-report" where="§2.1" />, and the selection runs in the MQA mode of [[mla]], where all query heads share one latent key-value, so the indexer scores a single key per past token <Cite id="deepseek-v3-2-report" where="§2.1, App. A" />.
+The two training stages above add DSA without training the model again from the start. [[dsa]] explains the steps, so here is only how the parts connect. A small "lightning" indexer scores every past token for each query, and full attention reads only the top-scoring tokens <Cite id="deepseek-v3-2-report" where="§2.1" />.
 
-The report's claim for what it bought: core attention grows linearly with context length instead of quadratically, while long-context performance is preserved <Cite id="deepseek-v3-2-report" where="Abstract, §2.3" />. The indexer still looks at every past token, but far more cheaply, and the config adds exactly three fields for it on top of V3's <Cite id="deepseek-v3-2-config" where="config.json" />.
+The attention over those tokens runs in the MQA mode of [[mla]]. All query heads share one latent key-value, so each past token has only a single key to score <Cite id="deepseek-v3-2-report" where="§2.1, App. A" />.
+
+The report says the cost of the main attention now grows linearly with context length instead of quadratically, and that long-context performance is preserved <Cite id="deepseek-v3-2-report" where="Abstract, §2.3" />. The indexer still looks at every past token, but each look is much cheaper. In the config, the indexer adds exactly three fields to V3's <Cite id="deepseek-v3-2-config" where="config.json" />.
 
 <Compare models={["deepseek-v3", "deepseek-v3-2"]} />
 
-Anything not marked as different is untouched V3 — the MoE feed-forward, the extra prediction head, the FP8 recipe — see [[deepseek-v3]] for those parts.
+Rows that are not marked as different are the same as V3. This includes the MoE feed-forward, the extra prediction head and the FP8 recipe, which [[deepseek-v3]] covers.
 
 ### Post-training at larger scale
 
-Architecture is the only thing new here; behaviour came from post-training. The report describes a scaled-up reinforcement-learning protocol and a synthesis pipeline that generates agentic training data at scale, and reports V3.2 performing comparably to GPT-5, with a high-compute variant (V3.2-Speciale) reported above it <Cite id="deepseek-v3-2-report" where="Abstract" />. Those are the authors' own benchmark claims, not ones this notebook reproduces.
+DSA changes the cost, and the changes in behaviour come from post-training. The report describes more reinforcement learning and a pipeline that generates large amounts of agent training data. It reports that V3.2 performs comparably to GPT-5, and that a high-compute variant (V3.2-Speciale) scores above it <Cite id="deepseek-v3-2-report" where="Abstract" />. These are the authors' own benchmark claims, which this notebook has not reproduced.
 
 ## What it reuses
 
-- [[mla]] — the attention design, used in its MQA mode inside DSA.
-- [[deepseek-moe]] — the routed feed-forward, unchanged.
-- [[aux-loss-free-balancing]] — expert balancing without a balancing loss, unchanged.
-- [[mtp]] — the extra next-token prediction head, kept as is.
-- [[fp8-training]] — the 8-bit training recipe, unchanged.
+- [[mla]]: the attention design, used in its MQA mode inside DSA.
+- [[deepseek-moe]]: the routed feed-forward, unchanged.
+- [[aux-loss-free-balancing]]: expert balancing, unchanged.
+- [[mtp]]: the extra next-token prediction head, unchanged.
+- [[fp8-training]]: the 8-bit training recipe, unchanged.
 
 ## Tokenizer
 
 <Tokenizer model="deepseek-v3-2" />
 
-V3.2 reads text through the family's tokenizer: its `tokenizer.json` has the same vocabulary and merges as V3's <Cite id="deepseek-v3-2-tokenizer" />. The splitting rules, and what they changed from V2, live in [[deepseek-v3-tokenizer]]; the algorithm itself is [[byte-level-bpe]].
+V3.2 reads text through the family's tokenizer: its `tokenizer.json` has the same vocabulary and merges as V3's <Cite id="deepseek-v3-2-tokenizer" />. [[deepseek-v3-tokenizer]] shows the splitting rules and what changed from V2. [[byte-level-bpe]] explains the algorithm.

@@ -26,10 +26,10 @@ const trace = (pts) => 'M' + pts.map(([x, y]) => `${n(x)},${n(y)}`).join(' L');
 export default {
   viewBox: [440, 300],
   beats: [
-    { say: 'A straight finger. The marked skin point on the knuckle listens half to each bone.', state: { a: 0, ghosts: 0, blend: 0, fix: 0 } },
+    { say: 'A straight finger. The marked skin point on the knuckle follows each bone by half.', state: { a: 0, ghosts: 0, blend: 0, fix: 0 } },
     { say: 'Bend the second bone. Each bone alone would carry the point to a different place.', state: { a: 1.75, ghosts: 1, blend: 0, fix: 0 }, tween: 1500 },
     { say: 'Skinning averages the two places. The average falls inside the arc, so the knuckle gets thin.', state: { a: 1.75, ghosts: 1, blend: 1, fix: 0 }, tween: 1300, ms: 4200 },
-    { say: 'B_P(θ) moves the point outwards before skinning, so after averaging it lands where skin should be.', state: { a: 1.75, ghosts: 0.35, blend: 1, fix: 1 }, tween: 1500, ms: 4600 },
+    { say: 'B_P(θ) first moves the point outwards, so the average lands where the skin should be.', state: { a: 1.75, ghosts: 0.35, blend: 1, fix: 1 }, tween: 1500, ms: 4600 },
   ],
   draw({ a, ghosts, blend, fix }) {
     const push = 1 + fix * (1 / Math.cos(a / 2) - 1);

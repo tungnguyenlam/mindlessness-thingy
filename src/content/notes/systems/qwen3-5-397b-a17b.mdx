@@ -1,7 +1,7 @@
 ---
 title: Qwen3.5-397B-A17B
 kind: system
-summary: Qwen3.5's open MoE flagship. A 60-layer hybrid of Gated DeltaNet and gated GQA, 512 experts with a shared one, native vision, and a new 248K tokenizer.
+summary: Qwen3.5's open MoE flagship. A 60-layer hybrid of Gated DeltaNet and gated GQA that keeps the cache small, with 512 experts and a shared one, native vision and a new 248K tokenizer.
 domains: [llm, moe, ssm, attention, multimodal]
 prerequisites: [gated-deltanet, gqa, moe]
 builds_on: [qwen3-235b-a22b]
@@ -14,10 +14,10 @@ sources:
   - qwen3-5-moe-modeling
   - qwen3-5-tokenizer
 status: draft
-updated: 2026-11-19
+updated: 2026-12-10
 ---
 
-Qwen3.5-397B-A17B rebuilds [[qwen3-235b-a22b]] around a cheaper long context: most mixers are [[gated-deltanet]], whose state does not grow with $T$, and [[gqa]] appears only every fourth layer as a global anchor. The feed-forward is still [[moe]], now 512 experts with a shared one, and the checkpoint is a native vision-language model <Cite id="qwen3-5-397b-a17b-card" />. This note is that hybrid. [[minicpm-v-4-7-35b-a3b]] reuses the same language block at a smaller size.
+In [[qwen3-235b-a22b]], every layer's cache grows with the context length $T$, which makes long contexts expensive. Qwen3.5-397B-A17B therefore uses [[gated-deltanet]] in most layers, whose state does not grow with $T$. [[gqa]] stays in every fourth layer, so the model can still look up exact earlier tokens. The feed-forward is still [[moe]], now with 512 experts and a shared one, and the model also reads images <Cite id="qwen3-5-397b-a17b-card" />. [[minicpm-v-4-7-35b-a3b]] uses the same language block at a smaller size.
 
 ## The whole model
 
@@ -51,9 +51,11 @@ Sixty layers in fifteen repeats of three Gated DeltaNet blocks then one gated-at
   note="One sequence. Each GQA layer stores K and V for 2 heads of width 256 per token. Each DeltaNet layer keeps a 64 × 128 × 128 matrix state and the last 3 inputs of its kernel-4 conv over 12,288 channels, whatever T is. Short contexts: the fixed state dominates. Drag T up and the KV cache takes over, but at a quarter of the all-GQA size."
 />
 
-The 45 linear-attention layers bound decode memory: each keeps $S_t \in \mathbb{R}^{64 \times 128 \times 128}$ and a kernel-4 conv buffer, independent of context length <Cite id="qwen3-5-397b-a17b-config" where="text_config.linear_num_value_heads, linear_key_head_dim, linear_conv_kernel_dim" />. The state is stored in FP32 (`mamba_ssm_dtype: "float32"`) <Cite id="qwen3-5-397b-a17b-config" where="text_config.mamba_ssm_dtype" />. How that state updates is in [[gated-deltanet]]. The 15 [[gqa]] layers still write a [[kv-cache]], but only every fourth layer, with 2 key/value heads of width 256 <Cite id="qwen3-5-397b-a17b-config" where="text_config.num_key_value_heads, head_dim" />.
+The 45 DeltaNet (linear-attention) layers use a fixed amount of memory during decoding. Each keeps a state $S_t \in \mathbb{R}^{64 \times 128 \times 128}$ and the recent inputs of a kernel-4 convolution, whatever the context length <Cite id="qwen3-5-397b-a17b-config" where="text_config.linear_num_value_heads, linear_key_head_dim, linear_conv_kernel_dim" />. The state is stored in FP32 (`mamba_ssm_dtype: "float32"`) <Cite id="qwen3-5-397b-a17b-config" where="text_config.mamba_ssm_dtype" />. How that state updates is in [[gated-deltanet]]. Only the 15 [[gqa]] layers, one in four, still write a [[kv-cache]], with 2 key/value heads of width 256 <Cite id="qwen3-5-397b-a17b-config" where="text_config.num_key_value_heads, head_dim" />.
 
-Those attention layers also gate the output. `attn_output_gate: true` doubles the query projection so a sigmoid gate, conditioned on the current token, scales the attention output before $W_O$ <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeAttention.forward" />. Partial [[rope]] rotates 64 of the 256 head dims ($\theta = 10^7$), interleaved as M-RoPE sections $[11, 11, 10]$ so image slices can share a canvas with text <Cite id="qwen3-5-397b-a17b-config" where="text_config.rope_parameters" />.
+Those attention layers also have an output gate (`attn_output_gate: true`). The query projection is twice as wide, and its extra half becomes a sigmoid gate computed from the current token. The gate scales the attention output before $W_O$ <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeAttention.forward" />.
+
+[[rope]] is partial: it rotates only 64 of the 256 head dimensions, with $\theta = 10^7$. These are split into M-RoPE sections $[11, 11, 10]$, so images and text can share one position scheme <Cite id="qwen3-5-397b-a17b-config" where="text_config.rope_parameters" />.
 
 ### A shared expert comes back, and MTP
 
@@ -65,7 +67,7 @@ Those attention layers also gate the output. `attn_output_gate: true` doubles th
   ]}
 />
 
-Qwen3 had dropped the shared expert. Qwen3.5 puts one back, gated by $\sigma(w^\top u_t)$, beside the ten routed experts <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeSparseMoeBlock" />. Training also runs [[mtp]] with one extra block (`mtp_num_hidden_layers: 1`) <Cite id="qwen3-5-397b-a17b-config" where="text_config.mtp_num_hidden_layers" />.
+Qwen3 had dropped the shared expert, and Qwen3.5 adds one again beside the ten routed experts. Its output is scaled by a gate $\sigma(w^\top u_t)$, where $u_t$ is the token's input to the layer and $w$ is a learned vector <Cite id="qwen3-5-moe-modeling" where="Qwen3_5MoeSparseMoeBlock" />. Training also runs [[mtp]] with one extra block (`mtp_num_hidden_layers: 1`) <Cite id="qwen3-5-397b-a17b-config" where="text_config.mtp_num_hidden_layers" />.
 
 ### Native vision, 256K context
 
@@ -80,7 +82,7 @@ Qwen3 had dropped the shared expert. Qwen3.5 puts one back, gated by $\sigma(w^\
   ]}
 />
 
-The 397B / 17B counts on the card are the language model <Cite id="qwen3-5-397b-a17b-card" where="Language Model" />. A 27-layer ViT feeds the same hidden size through a [[vision-language-connector]]; this page follows the language stack. Native context is 256K in the config; the card says it extends to about 1M <Cite id="qwen3-5-397b-a17b-card" />.
+The 397B total and 17B active counts on the card cover only the language model <Cite id="qwen3-5-397b-a17b-card" where="Language Model" />. A 27-layer ViT sends image features into it through a [[vision-language-connector]]. This page follows the language model. The config sets a native context of 256K, and the card says it extends to about 1M <Cite id="qwen3-5-397b-a17b-card" />.
 
 ## What it reuses
 
@@ -93,4 +95,4 @@ The 397B / 17B counts on the card are the language model <Cite id="qwen3-5-397b-
 
 <Tokenizer model="qwen3-5-397b-a17b" />
 
-A new 248K vocabulary, not an extension of Qwen3. How it splits text, including the mark-aware word rule, is in [[qwen3-5-tokenizer]]. [[qwen3-6-27b]] and [[qwen3-8-2-4t-a95b]] share it.
+The 248K vocabulary is new, not an extension of Qwen3's. [[qwen3-5-tokenizer]] shows how it splits text, including how it handles accent marks. [[qwen3-6-27b]] and [[qwen3-8-2-4t-a95b]] share it.

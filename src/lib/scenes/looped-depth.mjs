@@ -21,25 +21,25 @@ export default {
   viewBox: [468, 256],
   beats: [
     {
-      say: 'A standard stack stores 3× weights for 3 layers. A looped model stores 1 shared core.',
+      say: 'A standard stack of 3 layers stores 3 sets of weights. A looped model stores one.',
       state: { pass: 0, dot: 0, outLit: 0 },
       ms: 3600,
     },
     {
-      say: 'Pass 1: the token enters Shared Core R and produces an initial hidden state h(1).',
+      say: 'Pass 1: the token goes through the shared core R, giving a first hidden state h(1).',
       state: { pass: 1, dot: 0, outLit: 0 },
       tween: 1100,
       ms: 3400,
     },
     {
-      say: 'Pass 2: h(1) loops back through the same weights W_R, refining the vector to h(2).',
+      say: 'Pass 2: h(1) goes through the same weights W_R again, which refines it to h(2).',
       state: { pass: 2, dot: 1, outLit: 0 },
       from: { pass: 1, dot: 0, outLit: 0 },
       tween: 1400,
       ms: 3600,
     },
     {
-      say: 'Pass 3: another pass sharpens h(3)—3× effective depth from 1× core weights, then Output.',
+      say: 'Pass 3 gives h(3), then Output. This is 3× the depth with 1× the core weights.',
       state: { pass: 3, dot: 1, outLit: 1 },
       from: { pass: 2, dot: 0, outLit: 0 },
       tween: 1400,

@@ -17,9 +17,9 @@ const cellY = (t) => Y0 + (t - 1) * CELL;
 export default {
   viewBox: [460, 248],
   beats: [
-    { say: 'Next-token training: from each position t, one loss term, for the token x_{t+1}.', state: { n: 1, col: 0, cross: 0 } },
+    { say: 'Next-token training: each position t has one loss term, for the token x_{t+1}.', state: { n: 1, col: 0, cross: 0 } },
     { say: 'A second head adds a term for x_{t+2} from the same position.', state: { n: 2, col: 0, cross: 0 }, tween: 1100 },
-    { say: 'With n = 3 heads, every position now carries three loss terms.', state: { n: 3, col: 0, cross: 0 }, tween: 1100 },
+    { say: 'With n = 3 heads, every position now has three loss terms.', state: { n: 3, col: 0, cross: 0 }, tween: 1100 },
     { say: 'Take x5, a hard choice. Like every token, it is the direct target of n = 3 terms.', state: { n: 3, col: 1, cross: 0 }, ms: 4200 },
     { say: 'But every term that starts before x5 and reaches x5 or later depends on that choice: 1 + 2 + 3 = 6 terms, n(n+1)/2.', state: { n: 3, col: 0, cross: 1 }, ms: 5200 },
   ],

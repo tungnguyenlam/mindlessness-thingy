@@ -9,10 +9,10 @@ contrasts_with: []
 related: [qwen3-235b-a22b, qwen2-5-tokenizer]
 sources: [qwen2-5-report, qwen2-5-72b-card, qwen2-5-72b-config, qwen2-modeling]
 status: draft
-updated: 2026-11-19
+updated: 2026-12-10
 ---
 
-Qwen2.5-72B is the dense open-weight flagship of Qwen2.5. Every layer is a pre-norm [[transformer-block]] with [[gqa]] and a SwiGLU feed-forward, trained on 18T tokens after Qwen2's 7T <Cite id="qwen2-5-report" where="Abstract; §2; §3" />. [[qwen3-235b-a22b]] later keeps the attention layout and replaces the feed-forward with [[moe]].
+Qwen2.5-72B is the largest dense open-weight model of Qwen2.5. Its design answers two questions. [[gqa]] keeps the [[kv-cache]] small enough for a long context, and a much larger pre-training set adds knowledge: 18T tokens, after Qwen2's 7T. Every layer is a pre-norm [[transformer-block]] with a SwiGLU feed-forward <Cite id="qwen2-5-report" where="Abstract; §2; §3" />. [[qwen3-235b-a22b]] later keeps this attention layout and replaces the feed-forward with [[moe]].
 
 ## The whole model
 
@@ -38,9 +38,9 @@ Eighty identical layers. Attention is 64 query heads sharing 8 key/value heads; 
   ]}
 />
 
-The report's Table 1 writes the 72B context as 128K <Cite id="qwen2-5-report" where="Table 1" />. The released config and card both say 131,072, which is the number in the table above <Cite id="qwen2-5-72b-config" where="max_position_embeddings" />. Sliding-window attention is present in the config (`sliding_window: 131072`) but switched off (`use_sliding_window: false`), so every layer is full [[gqa]] over the whole context <Cite id="qwen2-5-72b-config" where="use_sliding_window" />.
+The report's Table 1 writes the 72B context as 128K <Cite id="qwen2-5-report" where="Table 1" />. The released config and card both say 131,072, which is the number in the table above <Cite id="qwen2-5-72b-config" where="max_position_embeddings" />. The config has a setting for sliding-window attention (`sliding_window: 131072`), but it is switched off (`use_sliding_window: false`). So every layer runs [[gqa]] over the whole context <Cite id="qwen2-5-72b-config" where="use_sliding_window" />.
 
-The mix that grew to 18T is heavier on knowledge, code and mathematics than Qwen2's, and pre-training is staged so the mixture can change <Cite id="qwen2-5-report" where="§3" />. Post-training (SFT, DPO, GRPO) is described in the report; this page is the base 72B architecture <Cite id="qwen2-5-72b-card" where="Training Stage: Pretraining" />.
+The 18T-token mixture has more knowledge, code and mathematics than Qwen2's. Pre-training runs in stages, so the mixture can change between them <Cite id="qwen2-5-report" where="§3" />. The report also describes post-training (SFT, DPO, GRPO), but this page covers the base 72B architecture <Cite id="qwen2-5-72b-card" where="Training Stage: Pretraining" />.
 
 ## How big the cache gets
 

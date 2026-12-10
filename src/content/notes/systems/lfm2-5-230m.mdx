@@ -1,7 +1,7 @@
 ---
 title: LFM2.5-230M
 kind: system
-summary: Liquid AI's smallest LFM2.5. Fourteen hybrid layers distilled from the 350M, pretrained for 19T tokens, aimed at tool use and extraction on tiny devices.
+summary: Liquid AI's smallest LFM2.5. Fourteen hybrid layers, pretrained on 19T tokens and distilled from the 350M, aimed at tool use and extraction on very small devices.
 domains: [llm, attention, inference]
 prerequisites: [hybrid-conv-attention]
 builds_on: [lfm2-5-350m]
@@ -9,10 +9,10 @@ contrasts_with: []
 related: [lfm2-5-1-2b-instruct]
 sources: [lfm2-5-230m-card, lfm2-5-230m-config, lfm2-5-230m-blog, lfm2-5-350m-config]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-LFM2.5-230M is a compressed [[lfm2-5-350m]]. It keeps the [[hybrid-conv-attention]] recipe — [[gated-short-conv]] plus [[gqa]] — but drops two convolution layers, narrows the feed-forward, and is distilled from the 350M rather than trained as a from-scratch sibling <Cite id="lfm2-5-230m-blog" />. This note is those cuts. The mixers are unchanged; follow the links.
+Some devices are too small even for [[lfm2-5-350m]]. LFM2.5-230M shrinks it in two ways: it drops two convolution layers and narrows the feed-forward. It then learns from the 350M by distillation, which means copying the larger model's behaviour <Cite id="lfm2-5-230m-blog" />. The mixers are the same [[gated-short-conv]] and [[gqa]] layers, combined as in [[hybrid-conv-attention]].
 
 ## The whole model
 
@@ -42,9 +42,9 @@ The 14-layer pattern in `layer_types` is two convolutions, then attention and co
   caption="From the 16-layer 350M teacher to 14-layer 230M: drop 2 conv blocks (keeping all 6 GQA layers), narrow SwiGLU to 2,560, then distill with SFT, DPO, and RL."
 />
 
-The 230M is not a from-scratch 14-layer LFM2. The blog's recipe is three stages after 19T tokens of pretraining (including a 32K context-extension phase): supervised fine-tuning with distillation from LFM2.5-350M, direct preference optimization, then multi-domain reinforcement learning <Cite id="lfm2-5-230m-blog" />.
+To keep quality in a smaller model, the 230M is trained to follow the larger one. Pre-training uses 19T tokens and includes a phase that extends the context to 32K. Three stages follow: supervised fine-tuning with distillation from LFM2.5-350M, direct preference optimization, and reinforcement learning across several domains <Cite id="lfm2-5-230m-blog" />.
 
-Relative to the teacher, the visible shrink is width in the feed-forward (2560 vs 4608, after the teacher's width adjustment <Cite id="lfm2-modeling" where="Lfm2MLP" />) and two fewer convolution layers, with hidden size and head counts unchanged <Cite id="lfm2-5-230m-config" where="intermediate_size" />. The card still points the model at extraction and lightweight tool use, and away from heavy math, code, or creative writing <Cite id="lfm2-5-230m-card" />.
+Compared with the 350M, the feed-forward is narrower, 2560 instead of 4608 <Cite id="lfm2-modeling" where="Lfm2MLP" />, and there are two fewer convolution layers. The hidden size and head counts are unchanged <Cite id="lfm2-5-230m-config" where="intermediate_size" />. The card recommends the model for extraction and light tool use, and not for hard math, code or creative writing <Cite id="lfm2-5-230m-card" />.
 
 ## Tokenizer
 

@@ -21,7 +21,7 @@ export default {
   beats: [
     { say: 'A plain model decodes 12 tokens: one key and value per token, one row of cache.', state: { t: T, loop: 0, cmp: 0 }, from: { t: 0 }, tween: 3000, linear: true, ms: 4600 },
     { say: 'Loop the block and each token passes through it again. Watch what each design keeps as tokens arrive.', state: { t: T, loop: 1, cmp: 0 }, from: { t: 0 }, tween: 4200, linear: true, ms: 6000 },
-    { say: 'Per-visit caching grows with the passes. Overwriting keeps one row. The window adds a few entries, however long the text.', state: { t: T, loop: 1, cmp: 1 }, tween: 1000, ms: 5400 },
+    { say: 'A cache per pass grows 3×. Overwriting keeps one row. The window adds only W entries.', state: { t: T, loop: 1, cmp: 1 }, tween: 1000, ms: 5400 },
   ],
   draw({ t, loop, cmp }) {
     let o = '';

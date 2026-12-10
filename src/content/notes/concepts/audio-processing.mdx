@@ -9,10 +9,10 @@ contrasts_with: []
 related: [audiollm]
 sources: [shannon-1949-paper, harris-1978-windows, stevens-1937-mel, davis-1980-mfcc, whisper-paper, audiollm-repo]
 status: draft
-updated: 2026-11-15
+updated: 2026-12-10
 ---
 
-A microphone captures sound as a single 1D sequence of air-pressure numbers over time. At 16,000 samples per second, a short sentence is tens of thousands of numbers where low bass, vocal harmonics, and sharp consonants are all added together on one line. Audio front-ends convert that 1D **waveform** into a 2D **spectrogram** that separates frequencies over time so both humans and models (such as [[audiollm|AudioLLM]]) can read pitch, timbre, and rhythm at a glance.
+A microphone captures sound as a single 1D sequence of air-pressure numbers over time. At 16,000 samples per second, a short sentence is tens of thousands of numbers where low bass, vocal harmonics, and sharp consonants are all added together on one line. So a front-end (the processing step before a model) converts the 1D **waveform** into a 2D **spectrogram**, which shows each frequency separately over time. People and models such as [[audiollm|AudioLLM]] can then see pitch, timbre (the character of a sound) and rhythm.
 
 ## The whole conversion in one picture
 
@@ -40,13 +40,13 @@ A microphone captures sound as a single 1D sequence of air-pressure numbers over
 
 Every box above tracks the tensor shape. Here $T_s$ is the waveform length in samples, $T_m$ is the number of time frames, $N_{\text{FFT}}$ is the window length, $F_{\text{bin}} = N_{\text{FFT}}/2 + 1$ is the number of positive frequency bins, and $F_m$ is the number of mel bands.
 
-Notice that the pipeline throws away phase when it computes power $|X|^2$ and compresses high frequencies into broader mel bins. That trade gives a compact, smooth 2D image where phonemes and notes form clear visual shapes.
+The pipeline loses information in two places. Computing the power $|X|^2$ drops the phase, and the mel bins merge neighbouring high frequencies. In exchange, we get a small, smooth 2D image where speech sounds and notes form clear shapes.
 
 </Words>
 
 ## Waveform format: time, amplitude, sample rate, and bit depth
 
-Before any frequency math happens, continuous sound waves in air must become a finite list of numbers $x[n]$ in memory. Watch how sampling and quantization discretize both axes, and how two classic failures—clipping and aliasing—change the wave.
+Before any frequency math happens, continuous sound waves in air must become a finite list of numbers $x[n]$ in memory. Sampling cuts the time axis into steps, and quantization does the same to the amplitude axis. Watch both, and two classic failures: clipping and aliasing.
 
 <Scene
   name="audio-sampling"
@@ -66,7 +66,7 @@ Now test those parameters on real synthesized sound. Lower the sample rate to he
 
 A digital waveform stores sound directly in the **time domain** as a 1D array (or `[C, T_s]` for $C$ channels such as mono $C=1$ or stereo $C=2$). Four terms define its format:
 
-- **Sample rate $f_s$ (Hz):** how many pressure snapshots are taken per second, spaced $T_s = 1/f_s$ seconds apart. Common speech pipelines resample to $16{,}000\text{ Hz}$ <Cite id="whisper-paper" where="§2.1" /> <Cite id="audiollm-repo" where="audiollm/config.py" />, while music CDs use $44{,}100\text{ Hz}$.
+- **Sample rate $f_s$ (Hz):** how many pressure snapshots are taken per second, spaced $1/f_s$ seconds apart. Common speech pipelines resample to $16{,}000\text{ Hz}$ <Cite id="whisper-paper" where="§2.1" /> <Cite id="audiollm-repo" where="audiollm/config.py" />, while music CDs use $44{,}100\text{ Hz}$.
 - **Nyquist limit ($f_s / 2$):** Shannon proved that samples spaced $1/(2W)$ seconds apart uniquely determine any signal bandlimited below frequency $W$ <Cite id="shannon-1949-paper" where="Theorem 1" />. Frequencies above $f_s/2$ fold back as **aliasing** (false low pitches) unless filtered out before sampling.
 - **Bit depth $B$ and sample type:** integer **PCM** (such as 16-bit signed `int16` with $2^{16} = 65{,}536$ levels from $-32{,}768$ to $+32{,}767$) vs normalized `float32` in $[-1.0, +1.0]$. Fewer bits leave coarse rounding steps called quantization noise.
 - **Amplitude and clipping:** distance from the center line $0$ represents instantaneous air-pressure deviation (loudness grows with root-mean-square amplitude). Values pushed past $[-1, +1]$ hit the ceiling and flatten (**clip**), adding harsh high harmonics.
@@ -88,7 +88,7 @@ A digital waveform stores sound directly in the **time domain** as a 1D array (o
 
 ## How a waveform is converted into a spectrogram (STFT)
 
-A single Fourier transform over a whole audio clip averages all frequencies together, so it tells you *which* notes occurred but not *when*. To keep time order, the **Short-Time Fourier Transform (STFT)** slides a short window across the waveform and takes an FFT on each chunk.
+A Fourier transform splits a signal into the frequencies it contains. Applied once to a whole clip, it tells you *which* notes occurred but not *when*. To keep the time order, the **Short-Time Fourier Transform (STFT)** slides a short window across the waveform and takes an FFT on each chunk.
 
 <Scene
   name="audio-stft"
@@ -121,12 +121,12 @@ Window size $N_{\text{FFT}}$ creates a fundamental **time–frequency tradeoff**
 
 ## Linear vs log spectrograms: both axes explained
 
-People say "linear spectrogram" and "log spectrogram" to contrast **two different axes**: how energy is colored (linear power vs decibels) and how frequency bins are spaced (linear Hz vs mel or log-Hz). Both log steps exist because human ears hear loudness and pitch logarithmically.
+The words "linear spectrogram" and "log spectrogram" can refer to **two different axes**. One is how energy is colored (linear power or decibels). The other is how frequency bins are spaced (linear Hz, or mel or log-Hz). Both log steps exist because we hear loudness and pitch on a roughly logarithmic scale.
 
 <Scene
   name="audio-linear-vs-log"
   title="Why spectrograms take the logarithm on both amplitude and frequency"
-  caption="Left: linear power buries quiet overtones near zero, whereas decibels (dB) lift them out of the floor. Right: linear Hz crowds four musical octaves into the bottom quarter, whereas mel filters widen with frequency to match pitch perception."
+  caption="Left: with linear power, quiet overtones are almost invisible near zero, and decibels (dB) make them visible. Right: linear Hz squeezes four musical octaves into the bottom quarter, and mel filters get wider with frequency to match how we hear pitch."
 />
 
 Switch between **Linear Hz · Linear |X|**, **Linear Hz · Log (dB)**, and **Mel · Log-Mel** in the interactive lab below. Try the **Harmonics** preset to see quiet overtones appear in dB mode, the **Chirp** preset to watch a straight sweep curve under Mel spacing, and **Rectangular** vs **Hann** taper to watch spectral leakage smear energy vertically.
@@ -139,13 +139,13 @@ Switch between **Linear Hz · Linear |X|**, **Linear Hz · Log (dB)**, and **Mel
 
 <Words>
 
-**1. Color / magnitude axis: linear vs log (decibels).** In a raw linear spectrogram, a loud bass fundamental can hold $100\times$ to $10{,}000\times$ more power than upper harmonics that distinguish vowels. Log compression maps huge ratios onto an even visual scale:
+**1. Color / magnitude axis: linear vs log (decibels).** In a raw linear spectrogram, a loud bass fundamental can hold $100\times$ to $10{,}000\times$ more power than upper harmonics that distinguish vowels. The logarithm turns these huge ratios into evenly spaced steps:
 
 $$\text{dB}[m,k] = 10 \log_{10}\!\left(\frac{|X[m,k]|^2}{P_{\text{ref}}}\right) = 20 \log_{10}\!\left(\frac{|X[m,k]|}{A_{\text{ref}}}\right)$$
 
 A drop of $20\text{ dB}$ means $10\times$ smaller amplitude ($100\times$ smaller power). Any cell quieter than a chosen floor (such as $-60\text{ dB}$ or $-80\text{ dB}$) is clamped to the darkest color. Speech models often write $\log(\text{mel} + \epsilon)$ with a tiny floor like $\epsilon = 10^{-6}$ <Cite id="audiollm-repo" where="audiollm/features.py" />.
 
-**2. Frequency axis: linear Hz vs log-Hz / Mel.** Linear FFT bins sit at fixed steps $\Delta f = f_s / N_{\text{FFT}}$ Hz. Yet human pitch doubles per octave ($200 \to 400 \to 800 \to 1{,}600\text{ Hz}$). Stevens et al. measured perceived pitch judgments to define the **mel scale** <Cite id="stevens-1937-mel" where="p. 188" />, and Davis & Mermelstein turned it into overlapping **triangular mel filterbanks** <Cite id="davis-1980-mfcc" where="§II" />:
+**2. Frequency axis: linear Hz vs log-Hz / Mel.** Linear FFT bins sit at fixed steps $\Delta f = f_s / N_{\text{FFT}}$ Hz. Yet we hear each doubling of frequency, one octave, as a similar step in pitch ($200 \to 400 \to 800 \to 1{,}600\text{ Hz}$). Stevens et al. measured perceived pitch judgments to define the **mel scale** <Cite id="stevens-1937-mel" where="p. 188" />, and Davis & Mermelstein turned it into overlapping **triangular mel filterbanks** <Cite id="davis-1980-mfcc" where="§II" />:
 
 $$m(f) = 2595 \log_{10}\!\left(1 + \frac{f}{700}\right)$$
 
@@ -192,7 +192,7 @@ Multiplying the $F_{\text{bin}}$ power bins by a matrix $M \in \mathbb{R}^{F_m \
 
 ## Reading the visualization: what each term indicates
 
-Once you look at a waveform and spectrogram side by side, every visual pattern maps directly to an acoustic event. Click the feature tags below to highlight where each pattern sits in both representations.
+Side by side, a waveform and its spectrogram show patterns that each come from a kind of sound. Click the feature tags below to highlight where each pattern sits in both representations.
 
 <AudioLab
   view="anatomy"
@@ -247,5 +247,5 @@ Choosing $f_s$, $N_{\text{FFT}}$, hop $H$, and mel count $F_m$ trades time sharp
 />
 
 <Callout type="pitfall">
-Two common pitfalls trip up audio pipelines. First, **calling something a "log spectrogram" without specifying the axis**: log-magnitude (dB) rescales color brightness, while log-frequency (or mel) rescales the vertical frequency axis; neural speech front-ends almost always apply **both** (`log-mel`). Second, **forgetting phase**: a magnitude or mel spectrogram discards $\phi[m,k]$, so you cannot invert it back to a clean waveform without a vocoder or iterative phase reconstruction.
+Audio pipelines have two common pitfalls. First, **calling something a "log spectrogram" without specifying the axis**: log-magnitude (dB) rescales color brightness, while log-frequency (or mel) rescales the vertical frequency axis; neural speech front-ends almost always apply **both** (`log-mel`). Second, **forgetting phase**: a magnitude or mel spectrogram discards $\phi[m,k]$, so you cannot invert it back to a clean waveform without a vocoder or iterative phase reconstruction.
 </Callout>

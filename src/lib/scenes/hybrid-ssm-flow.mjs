@@ -15,19 +15,19 @@ export default {
   viewBox: [460, 256],
   beats: [
     {
-      say: 'Most layers are Mamba-2 (M), folding past tokens into a constant-size state h_t.',
+      say: 'Most layers are Mamba-2 (M). Each compresses all past tokens into a fixed-size state h_t.',
       state: { ctx: 0, anchor: 0, compare: 0, hot: 'ssm' },
     },
     {
-      say: 'Sparse attention anchors (*) keep narrow KV caches for exact distant recall.',
+      say: 'A few attention layers (*), the anchors, keep KV caches to recall distant tokens exactly.',
       state: { ctx: 0, anchor: 1, compare: 0, hot: 'anchor' },
     },
     {
-      say: 'As context T grows 4×, Mamba states stay flat while only the anchor KV caches grow.',
+      say: 'When context T grows 4×, Mamba states stay the same size. Only the anchor KV caches grow.',
       state: { ctx: 1, anchor: 1, compare: 0, hot: 'grow' },
     },
     {
-      say: 'Mamba starts with a flat state floor, then wins as T grows past an all-attention stack.',
+      say: 'At short T, both stacks cache about the same. At long T, the hybrid caches much less.',
       state: { ctx: 1, anchor: 1, compare: 1, hot: 'save' },
     },
   ],

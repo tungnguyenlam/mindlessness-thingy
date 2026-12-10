@@ -4,19 +4,19 @@ export default {
   viewBox: [460, 248],
   beats: [
     {
-      say: 'Super 3 scales Nano from 52 to 88 layers and 6/128 to 22/512 experts, keeping 32Q / 2KV heads.',
+      say: 'Super 3 is deeper than Nano and has more experts. The heads stay at 32 query / 2 KV.',
       state: { active: 0, sBar: 1, lBar: 0.25, mBar: 0.2, bBar: 1 },
     },
     {
-      say: 'LatentMoE projects routed experts into a 1,024-D bottleneck (4× smaller) while shared expert stays 4,096.',
+      say: 'LatentMoE runs routed experts at width 1,024, 4× smaller. The shared expert stays at 4,096.',
       state: { active: 1, sBar: 1, lBar: 1, mBar: 0.2, bBar: 1 },
     },
     {
-      say: 'Two shared-weight MTP layers let one recursive head draft tokens (3.45 accepted at draft 7).',
+      say: 'Two MTP layers with shared weights draft ahead: 3.45 tokens accepted at draft length 7.',
       state: { active: 2, sBar: 1, lBar: 1, mBar: 1, bBar: 1 },
     },
     {
-      say: 'Pretraining switches from BF16 to NVFP4, keeping the last 15%, latent, MTP, and attention in BF16/MXFP8.',
+      say: 'Pretraining moves from BF16 to NVFP4. Some parts, such as attention, keep higher precision.',
       state: { active: 3, sBar: 1, lBar: 1, mBar: 1, bBar: 0.25 },
     },
   ],

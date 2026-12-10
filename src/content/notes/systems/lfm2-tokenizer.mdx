@@ -43,7 +43,7 @@ updated: 2026-12-10
 
 <TokenizerFlow tokenizer="lfm2" />
 
-The pre-tokenizer regex splits off English contractions; words keep one leading space, digits go in runs of up to three, and punctuation keeps the line breaks that follow it. Switch to Vietnamese to see where it runs thin: accented letters it has no token for fall back to byte tokens, two per letter (the dashed chips). Chinese gets roughly one token per character.
+The pre-tokenizer regex splits off English contractions. Words keep one leading space, digits go in runs of up to three, and punctuation keeps the line breaks after it. Switch to Vietnamese to see a weak case. Many accented letters have no token of their own, so each one becomes two byte tokens (the dashed chips). Chinese gets roughly one token per character.
 
 ## At a glance
 

@@ -9,20 +9,23 @@ contrasts_with: []
 related: [stablehand, humanego, vla]
 sources: [flowhoi-paper, flowhoi-repo, flowhoi-hot3d-config, flowhoi-grasp-config, grab-paper, diffh2o-paper]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-Generating dexterous hand-object interactions (HOI) for robot manipulation requires trajectories that satisfy both fine-grained finger contact on the object surface and collision-free object transport through the surrounding 3D workspace <Cite id="flowhoi-paper" where="§I" />. Prior diffusion generators such as DiffH2O <Cite id="diffh2o-paper" /> condition only on the target object and rely on test-time gradient guidance that takes over $6\text{ s}$ per clip <Cite id="flowhoi-paper" where="§I; Tab. I" />. FlowHOI replaces single-stage guided diffusion with a two-stage [[flow-matching]] [[dit]] that grounds bimanual [[mano]] hands and 6D object poses in a 3D Gaussian Splatting (3DGS) scene and a language instruction in $0.16\text{ s}$ <Cite id="flowhoi-paper" where="§IV; Tab. I" />.
+A robot hand that picks up and moves an object needs two motions that agree with each other. The fingers must touch the object surface exactly, and the object must travel through the 3D room without hitting anything <Cite id="flowhoi-paper" where="§I" />. Earlier diffusion generators such as DiffH2O <Cite id="diffh2o-paper" /> are told only which object to use. They steer each sample with extra gradient steps at test time, which takes over $6\text{ s}$ per clip <Cite id="flowhoi-paper" where="§I; Tab. I" />.
+
+FlowHOI generates the motion of both [[mano]] hands and the object's 6D pose (position and rotation) with a [[flow-matching]] [[dit]]. It is conditioned on a language instruction and a 3D Gaussian Splatting (3DGS) scene, which describes the room as many small 3D blobs. It takes $0.16\text{ s}$ per clip <Cite id="flowhoi-paper" where="§IV; Tab. I" />.
 
 <ModelOverview model="flowhoi" />
 
-Two structural choices define the representation and generator <Cite id="flowhoi-paper" where="§I; §IV" />:
-- **Coupled hand-object token:** each frame packs both hands' [[mano]] parameters, per-joint signed distances to the object mesh, and 6D object pose into a $117$-D token anchored to the object at the transition frame $t_g$ <Cite id="flowhoi-paper" where="§IV-A, Eqs. 6–10" />.
-- **Two-stage $x_1$-predicted flow matching:** a grasping DiT synthesizes the $50$-frame approach prefix on a static object, and a manipulation DiT generates the full $200$-frame clip with subsequence soft inpainting for $\tau < 0.9$ <Cite id="flowhoi-paper" where="§IV-C, Eqs. 17–25" />.
+Two choices define what is generated and how <Cite id="flowhoi-paper" where="§I; §IV" />:
+- **Coupled hand-object token:** each frame packs both hands' [[mano]] parameters, each joint's signed distance to the object surface, and the object pose into one $117$-D token. Hand positions are measured from where the object is at $t_g$, the last frame of the grasp <Cite id="flowhoi-paper" where="§IV-A, Eqs. 6–10" />.
+- **Two stages that predict clean motion:** a grasping DiT first generates the $50$-frame approach while the object stays still. A manipulation DiT then generates the full $200$-frame clip. For flow time $\tau < 0.9$ it keeps overwriting the first frames with the grasp, which is called soft inpainting <Cite id="flowhoi-paper" where="§IV-C, Eqs. 17–25" />.
 
-Two further choices ground the trajectory in 3D scenes and scale training to real robots <Cite id="flowhoi-paper" where="§IV-B; §IV-C; §V-E" />:
-- **Hybrid 3DGS and contrastive text grounding:** gated fusion of Concerto geometric and SceneSplat semantic features is compressed by a Perceiver into $256$ local cross-attention tokens alongside a voxel ViT [[adaln]] token and a TMR InfoNCE loss <Cite id="flowhoi-paper" where="§IV-C, Eqs. 11–16, 20–21" />.
-- **EgoDex grasp curation and robot retargeting:** an automated pipeline reconstructs static-object grasp clips from hand-only EgoDex video to pretrain Stage 1, and generated clips retarget to simulated and physical bimanual Franka-Allegro robots <Cite id="flowhoi-paper" where="§IV-B; §V-E" />.
+Two further choices connect the motion to the scene and to real robots <Cite id="flowhoi-paper" where="§IV-B; §IV-C; §V-E" />:
+
+- **3D scene and language grounding:** geometric and semantic features of the scene are fused and compressed into $256$ tokens that the DiT cross-attends to. One extra global token enters through [[adaln]], and a contrastive text loss (TMR InfoNCE) ties motion to language <Cite id="flowhoi-paper" where="§IV-C, Eqs. 11–16, 20–21" />.
+- **EgoDex grasp curation and robot retargeting:** EgoDex video records hands but no object models, so an automated pipeline rebuilds the still object to make grasp clips that pretrain Stage 1. Generated clips are then converted (retargeted) to simulated and physical two-arm Franka-Allegro robots <Cite id="flowhoi-paper" where="§IV-B; §V-E" />.
 
 ## At a glance
 
@@ -30,7 +33,7 @@ The model card below covers the Stage 2 manipulation backbone (`SceneHOIDiT`); S
 
 <ModelSpec model="flowhoi" />
 
-Comparing FlowHOI with [[stablehand]] highlights how two bimanual [[mano]] flow-matching pipelines adapt the same 8-block `AXD` [[dit]] skeleton to different tasks: StableHand repairs noisy full-video hand tracks using per-part quality scores, whereas FlowHOI synthesizes coupled hand and object trajectories from a single initial RGB frame, a language prompt, and a 3DGS scene.
+[[stablehand]] uses the same 8-block `AXD` [[dit]] layout for a different task, so comparing the two shows what the task changes. StableHand repairs noisy hand tracks from a whole video, using a quality score for each hand part. FlowHOI invents hand and object motion from only the first RGB frame, a language prompt and a 3DGS scene.
 
 <Compare
   models={["stablehand", "flowhoi"]}
@@ -38,7 +41,7 @@ Comparing FlowHOI with [[stablehand]] highlights how two bimanual [[mano]] flow-
   caption="Both systems run an 8-block AXD flow-matching DiT with width 512 and 8 query heads, but StableHand denoises 4 per-hand part tokens per frame from full video while FlowHOI generates one coupled 117-D hand-object frame token conditioned on text and a 3DGS scene."
 />
 
-The table below contrasts the two stages of FlowHOI and records the training settings from the paper and released checkpoints.
+The two stages of FlowHOI differ in size, inputs and training data. The table lists the settings from the paper and the released checkpoints.
 
 <Spec
   title="Stage 1 (Grasping DiT) vs. Stage 2 (Manipulation DiT)"
@@ -55,7 +58,7 @@ The table below contrasts the two stages of FlowHOI and records the training set
 
 ## Coupled hand-object representation
 
-Predicting hand joints and object pose in independent world coordinates leaves contact implicit: small translation errors detach fingers from the object or drive them inside the mesh <Cite id="flowhoi-paper" where="§IV-A" />. FlowHOI instead couples both hands and the object inside every frame token $\mathbf{x}_t = (\mathbf{H}_t^l, \mathbf{H}_t^r, \mathbf{O}_t) \in \mathbb{R}^D$ ($D = 117$) and anchors hand positions to the object at the grasp-to-manipulation transition frame $t_g = N_g - 1$ <Cite id="flowhoi-paper" where="§IV-A, Eqs. 6–10" />.
+If hand joints and object pose are predicted separately in world coordinates, nothing says that they should touch. A small position error then pulls the fingers off the object or pushes them inside it <Cite id="flowhoi-paper" where="§IV-A" />. FlowHOI therefore puts both hands and the object into every frame token $\mathbf{x}_t = (\mathbf{H}_t^l, \mathbf{H}_t^r, \mathbf{O}_t) \in \mathbb{R}^D$ ($D = 117$). It measures hand positions from where the object is at frame $t_g = N_g - 1$, when the grasp ends and the object starts to move ($N_g$ is the number of grasp frames) <Cite id="flowhoi-paper" where="§IV-A, Eqs. 6–10" />.
 
 <ArchDiagram
   title="One coupled hand-object frame token x_t (symbols)"
@@ -79,13 +82,13 @@ Predicting hand joints and object pose in independent world coordinates leaves c
   caption="Each frame packs left and right MANO hand states alongside the 6D object pose. Hand root translations are expressed relative to the object position at the grasp transition frame t_g, and each hand state carries per-joint signed distances to the posed object surface."
 />
 
-At frame $t \in \{0, \dots, N - 1\}$, the object state $\mathbf{O}_t = (\boldsymbol{p}_t^o, \boldsymbol{r}_t^o) \in \mathbb{R}^9$ concatenates 3D translation $\boldsymbol{p}_t^o \in \mathbb{R}^3$ and continuous 6D rotation $\boldsymbol{r}_t^o \in \mathbb{R}^6$ <Cite id="flowhoi-paper" where="§IV-A, Eq. 7" />. Each hand $h \in \{l, r\}$ is represented by a $54$-D vector <Cite id="flowhoi-paper" where="§IV-A, Eq. 8" /><Cite id="flowhoi-repo" where="data_loaders/humanml/utils/data_utils.py" />:
+At frame $t \in \{0, \dots, N - 1\}$ of an $N$-frame clip, the object state $\mathbf{O}_t = (\boldsymbol{p}_t^o, \boldsymbol{r}_t^o) \in \mathbb{R}^9$ concatenates 3D translation $\boldsymbol{p}_t^o \in \mathbb{R}^3$ and continuous 6D rotation $\boldsymbol{r}_t^o \in \mathbb{R}^6$ <Cite id="flowhoi-paper" where="§IV-A, Eq. 7" />. Each hand $h \in \{l, r\}$ is represented by a $54$-D vector <Cite id="flowhoi-paper" where="§IV-A, Eq. 8" /><Cite id="flowhoi-repo" where="data_loaders/humanml/utils/data_utils.py" />:
 
 $$
 \mathbf{H}_t^h = \bigl(\tilde{\boldsymbol{p}}_t^h \in \mathbb{R}^3,\; \boldsymbol{r}_t^h \in \mathbb{R}^6,\; \boldsymbol{\theta}_t^h \in \mathbb{R}^{24},\; \mathbf{s}_t^h \in \mathbb{R}^{21}\bigr), \qquad \tilde{\boldsymbol{p}}_t^h = \boldsymbol{p}_t^h - \boldsymbol{p}_{t_g}^o
 $$
 
-Here $\boldsymbol{r}_t^h$ is the global wrist 6D orientation, $\boldsymbol{\theta}_t^h$ holds $24$ [[mano]] articulation coefficients in PCA space, and $\mathbf{s}_t^h$ records the $21$ per-joint signed distances from the hand's 3D joints $\boldsymbol{j}_k^{h,t}$ to the closest point $\Pi_{\mathcal{M}_t}(\boldsymbol{j}_k^{h,t})$ on the posed object mesh $\mathcal{M}_t$ <Cite id="flowhoi-paper" where="§IV-A, Eqs. 8–10" />. Anchoring $\tilde{\boldsymbol{p}}_t^h$ to $\boldsymbol{p}_{t_g}^o$ keeps the static-object grasp phase ($t \le t_g$) in an object-centric frame while allowing the manipulation phase ($t > t_g$) to transport both hands and object coherently <Cite id="flowhoi-paper" where="§IV-A, Eq. 10" />.
+Here $\boldsymbol{r}_t^h$ is the global 6D wrist orientation, and $\boldsymbol{\theta}_t^h$ holds $24$ finger-pose coefficients in the PCA space of [[mano]]. $\mathbf{s}_t^h$ holds one signed distance per 3D hand joint, $21$ in total. Each is measured from joint $\boldsymbol{j}_k^{h,t}$ to the closest point $\Pi_{\mathcal{M}_t}(\boldsymbol{j}_k^{h,t})$ on the object mesh $\mathcal{M}_t$ in its current pose <Cite id="flowhoi-paper" where="§IV-A, Eqs. 8–10" />. Because of the subtraction of $\boldsymbol{p}_{t_g}^o$, the grasp phase ($t \le t_g$, object still) is described relative to the object. The manipulation phase ($t > t_g$) can then move both hands and the object together <Cite id="flowhoi-paper" where="§IV-A, Eq. 10" />.
 
 <Calc
   title="Coupled trajectory dimensions across Stage 1 and Stage 2"
@@ -107,7 +110,7 @@ Here $\boldsymbol{r}_t^h$ is the global wrist 6D orientation, $\boldsymbol{\thet
 
 ## Two-stage flow matching and soft inpainting
 
-Training a single network to synthesize both millimeter-accurate pre-grasp closure and long-horizon 3D object transport entangles local object geometry with global scene layout <Cite id="flowhoi-paper" where="§I; §IV-C" />. FlowHOI splits generation at the grasp completion frame $t_g = N_g - 1 = 49$: Stage 1 generates the $N_g = 50$-frame grasping prefix $\mathbf{x}^g \in \mathbb{R}^{N_g \times 108}$ on a static object, and Stage 2 generates the full $N = 200$-frame manipulation trajectory $\mathbf{x}^m \in \mathbb{R}^{N \times 117}$ conditioned on the 3DGS scene <Cite id="flowhoi-paper" where="§IV-C, Eqs. 17–25" />.
+The grasp needs millimeter accuracy around the object, while moving the object depends on the layout of the whole room. One network that learns both at once mixes these two problems <Cite id="flowhoi-paper" where="§I; §IV-C" />. So FlowHOI splits generation at the end of the grasp, $t_g = N_g - 1 = 49$. Stage 1 generates the grasp $\mathbf{x}^g \in \mathbb{R}^{N_g \times 108}$ ($N_g = 50$ frames) on a still object. Stage 2 generates the full clip $\mathbf{x}^m \in \mathbb{R}^{N \times 117}$ ($N = 200$ frames), conditioned on the 3DGS scene <Cite id="flowhoi-paper" where="§IV-C, Eqs. 17–25" />.
 
 <Scene
   name="flowhoi-two-stage"
@@ -117,16 +120,16 @@ Training a single network to synthesize both millimeter-accurate pre-grasp closu
 
 <Stepper title="Two-stage x₁-predicted flow matching with subsequence soft inpainting">
   <Step title="Stage 1 grasp synthesis (τ: 0 → 1)">
-    An MLLM extracts the grasping sub-instruction $T_g$ from the full prompt $T$. Starting from Gaussian noise $\mathbf{x}_0^g \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$, the 8-block Grasping DiT ($d = 256$) integrates 50 Euler steps conditioned on the object BPS encoding, $\mathrm{T5}(T_g)$, and the initial state $\mathbf{x}_{\text{init}}$ from frame $0$ to produce the 50-frame grasp trajectory $\mathbf{x}^g$ and transition state $\mathbf{x}_{t_g}^g$ <Cite id="flowhoi-paper" where="§IV-C, Eq. 17" />.
+    A multimodal LLM (MLLM) extracts the grasping instruction $T_g$ from the full prompt $T$. Starting from Gaussian noise $\mathbf{x}_0^g \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$, the 8-block Grasping DiT ($d = 256$) integrates 50 Euler steps conditioned on a compact encoding of the object's shape (BPS), the text features $\mathrm{T5}(T_g)$, and the state $\mathbf{x}_{\text{init}}$ at frame $0$. It produces the 50-frame grasp trajectory $\mathbf{x}^g$ and transition state $\mathbf{x}_{t_g}^g$ <Cite id="flowhoi-paper" where="§IV-C, Eq. 17" />.
   </Step>
   <Step title="x₁-prediction along the optimal-transport path">
-    Both stages use optimal-transport conditional [[flow-matching]] $\mathbf{x}_\tau = (1 - (1 - \sigma_{\min})\tau)\mathbf{x}_0 + \tau \mathbf{x}_1$ with $\sigma_{\min} = 10^{-4}$. Instead of predicting velocity $\mathbf{v}$ directly—which amplifies high-frequency jitter in 6D rotations—the DiT predicts clean motion $\hat{\mathbf{x}}_1 = f_\theta(\mathbf{x}_\tau, \tau, \mathbf{c})$ and converts it to velocity $\mathbf{v}_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) = (f_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) - (1 - \sigma_{\min})\mathbf{x}_\tau) / (1 - (1 - \sigma_{\min})\tau)$ <Cite id="flowhoi-paper" where="§IV-C, Eqs. 18–19; App. B" />.
+    Both stages use optimal-transport conditional [[flow-matching]] $\mathbf{x}_\tau = (1 - (1 - \sigma_{\min})\tau)\mathbf{x}_0 + \tau \mathbf{x}_1$ with $\sigma_{\min} = 10^{-4}$. Predicting the velocity $\mathbf{v}$ directly amplifies fast jitter in 6D rotations. So the DiT $f_\theta$ predicts the clean motion $\hat{\mathbf{x}}_1 = f_\theta(\mathbf{x}_\tau, \tau, \mathbf{c})$ from the noisy sample, the flow time $\tau$ and the conditions $\mathbf{c}$. The velocity then follows as $\mathbf{v}_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) = (f_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) - (1 - \sigma_{\min})\mathbf{x}_\tau) / (1 - (1 - \sigma_{\min})\tau)$ <Cite id="flowhoi-paper" where="§IV-C, Eqs. 18–19; App. B" />.
   </Step>
   <Step title="Stage 2 soft inpainting (τ < 0.9)">
-    During the first 45 of 50 Euler steps ($\tau < 0.9$), the Manipulation DiT ($d = 512$) overwrites the prefix $t \le t_g$ of its noisy state $\mathbf{x}_\tau^m$ with the Stage 1 grasp trajectory $\mathbf{x}_{[0, t_g]}^g$ (padded with the static initial object pose $\mathbf{O}_0$), while hard-clamping frame $t_g$ to $\mathbf{x}_{t_g}^g$. Bidirectional self-attention propagates the grasp contact configuration into the manipulation frames $t > t_g$ <Cite id="flowhoi-paper" where="§IV-C, Eqs. 23–24" />.
+    During the first 45 of 50 Euler steps ($\tau < 0.9$), the Manipulation DiT ($d = 512$) overwrites the frames $t \le t_g$ of its noisy state $\mathbf{x}_\tau^m$ with the Stage 1 grasp $\mathbf{x}_{[0, t_g]}^g$, adding the initial object pose $\mathbf{O}_0$. That padding pose is static. Frame $t_g$ is fixed to $\mathbf{x}_{t_g}^g$. Self-attention looks both forward and backward in time, so the later frames $t > t_g$ can see how the hands hold the object <Cite id="flowhoi-paper" where="§IV-C, Eqs. 23–24" />.
   </Step>
   <Step title="Unmasked full-clip refinement (τ ≥ 0.9)">
-    For the final 5 Euler steps ($\tau \ge 0.9$), prefix replacement is turned off—only the single transition frame $t_g$ remains clamped—so the Manipulation DiT jointly smooths velocities and contact forces across the grasp-to-manipulation boundary <Cite id="flowhoi-paper" where="§IV-C, Eq. 23" />.
+    For the final 5 Euler steps ($\tau \ge 0.9$), the overwriting stops and only frame $t_g$ stays fixed. This lets the Manipulation DiT smooth velocities and contact forces across the boundary between the two phases <Cite id="flowhoi-paper" where="§IV-C, Eq. 23" />.
   </Step>
 </Stepper>
 
@@ -137,19 +140,19 @@ Both DiT backbones stack $L = 8$ identical blocks with [[adaln]] modulation, bid
   caption="One block of the Stage 2 Manipulation DiT: AdaLN modulates each sublayer using the flow timestep τ and the ViT global scene token S_global, while cross-attention reads the T5 text tokens and 256 Perceiver local scene tokens."
 />
 
-Along the optimal-transport path $\mathbf{x}_\tau = (1 - (1 - \sigma_{\min})\tau)\mathbf{x}_0 + \tau \mathbf{x}_1$ with $\sigma_{\min} = 10^{-4}$, each stage trains $f_\theta$ with an $x_1$-prediction loss $\mathcal{L}_{\text{flow}} = \mathbb{E}_{\tau, \mathbf{x}_0, \mathbf{x}_1}[\|f_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) - \mathbf{x}_1\|_2^2]$ and derives the Euler ODE velocity field analytically <Cite id="flowhoi-paper" where="§III, Eqs. 2–3; §IV-C, Eqs. 18–19" />:
+Training uses the same path as sampling. Each stage compares the predicted clean motion with the true one, $\mathcal{L}_{\text{flow}} = \mathbb{E}_{\tau, \mathbf{x}_0, \mathbf{x}_1}[\|f_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) - \mathbf{x}_1\|_2^2]$. The velocity that the Euler solver needs is computed from the same prediction <Cite id="flowhoi-paper" where="§III, Eqs. 2–3; §IV-C, Eqs. 18–19" />:
 
 $$
 \mathbf{v}_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) = \frac{f_\theta(\mathbf{x}_\tau, \tau, \mathbf{c}) - (1 - \sigma_{\min})\mathbf{x}_\tau}{1 - (1 - \sigma_{\min})\tau}
 $$
 
-With binary mask $\mathbf{M}_t = 0$ for $t \le t_g$ and $\mathbf{M}_t = 1$ for $t > t_g$, Stage 2 sampling inpaints the Stage 1 prefix for $\tau < 0.9$ while clamping $\bar{\mathbf{x}}_\tau^m[t_g] \leftarrow \mathbf{x}_{t_g}^g$ at every step, and masks its training loss $\mathcal{L}_{\text{flow}}^m = \mathbb{E}[\|\mathbf{M} \odot (f_\theta(\bar{\mathbf{x}}_\tau^m, \tau, \mathbf{c}^m) - \mathbf{x}_1^m)\|_2^2]$ to $t > t_g$ <Cite id="flowhoi-paper" where="§IV-C, Eqs. 23–25" />:
+Soft inpainting is written with a mask $\mathbf{M}_t$, which is $0$ for grasp frames $t \le t_g$ and $1$ for later frames. Stage 2 also sets $\bar{\mathbf{x}}_\tau^m[t_g] \leftarrow \mathbf{x}_{t_g}^g$ at every step. Its training loss $\mathcal{L}_{\text{flow}}^m = \mathbb{E}[\|\mathbf{M} \odot (f_\theta(\bar{\mathbf{x}}_\tau^m, \tau, \mathbf{c}^m) - \mathbf{x}_1^m)\|_2^2]$ only counts the frames $t > t_g$ <Cite id="flowhoi-paper" where="§IV-C, Eqs. 23–25" />:
 
 $$
 \bar{\mathbf{x}}_\tau^m = \begin{cases} \mathbf{M} \odot \mathbf{x}_\tau^m + (1 - \mathbf{M}) \odot \mathbf{x}_{[0, t_g]}^g, & \tau < 0.9 \\[4pt] \mathbf{x}_\tau^m, & \tau \ge 0.9 \end{cases}
 $$
 
-Predicting clean coordinates $\mathbf{x}_1$ rather than velocity $\mathbf{v}$ directly reduces positional jerk by $113\times$ and angular jerk by $339\times$ on GRAB <Cite id="flowhoi-paper" where="App. B, Tab. IV" />.
+Predicting clean coordinates $\mathbf{x}_1$ rather than velocity $\mathbf{v}$ reduces positional jerk by $113\times$ and angular jerk by $339\times$ on GRAB. Jerk is how fast acceleration changes, so lower means smoother motion <Cite id="flowhoi-paper" where="App. B, Tab. IV" />.
 
 <Spec
   title="Prediction parameterization ablation on GRAB (Table IV)"
@@ -167,7 +170,9 @@ Predicting clean coordinates $\mathbf{x}_1$ rather than velocity $\mathbf{v}$ di
 
 ## 3DGS scene and language grounding
 
-Cross-attending a $200$-frame clip directly to thousands of 3D Gaussian primitives costs $\mathcal{O}(N \cdot N_s)$ per layer, while point geometry alone misses semantic affordances <Cite id="flowhoi-paper" where="§IV-C" />. FlowHOI fuses pretrained geometric and semantic features on $N_s$ Farthest-Point-Sampled Gaussian centroids $\mathbf{X} \in \mathbb{R}^{N_s \times 3}$, compresses them through a Perceiver into $L_s = 256$ local cross-attention tokens, and pairs them with a voxel ViT global token for [[adaln]] <Cite id="flowhoi-paper" where="§IV-C, Eqs. 11–16; App. A" />.
+A 3DGS scene has thousands of primitives. If all $200$ frames attend to all of them, the cost per layer is $\mathcal{O}(N \cdot N_s)$, where $N_s$ is the number of sampled scene points. Using only point geometry would also miss what objects are for <Cite id="flowhoi-paper" where="§IV-C" />. FlowHOI samples $N_s$ Gaussian centers $\mathbf{X} \in \mathbb{R}^{N_s \times 3}$ that are spread far apart (farthest point sampling) and fuses pretrained geometric and semantic features on them.
+
+A Perceiver, which is a small set of learned queries that attend to a large input, compresses them into $L_s = 256$ local tokens. A voxel ViT adds one global token for [[adaln]] <Cite id="flowhoi-paper" where="§IV-C, Eqs. 11–16; App. A" />.
 
 <ArchDiagram
   title="Dual-stream 3DGS scene grounding and TMR contrastive alignment (symbols)"
@@ -196,19 +201,21 @@ Cross-attending a $200$-frame clip directly to thousands of 3D Gaussian primitiv
   caption="Concerto geometric features and SceneSplat semantic features are combined by a channel-wise sigmoid gate α, augmented with Fourier coordinates γ(X), and compressed by a Perceiver into L_s local scene tokens. A voxel ViT provides a global scene token for AdaLN, and a training-only TMR head aligns motion and text latents."
 />
 
-Frozen Concerto extracts geometric features $\mathbf{E} \in \mathbb{R}^{N_s \times d_e}$ ($d_e = 1{,}536$) and frozen SceneSplat extracts semantic features $\mathbf{U} \in \mathbb{R}^{N_s \times d_u}$ ($d_u = 768$) <Cite id="flowhoi-paper" where="§IV-C, Eq. 11; App. A" />. Linear maps $\Phi_e, \Phi_u$ project both streams to $d_h = 512$, where a channel-wise gate $\boldsymbol{\alpha} \in \mathbb{R}^{d_h}$ fuses them before concatenating Fourier coordinates $\gamma(\mathbf{X})$ and compressing to $L_s = 256$ queries $\mathbf{Q}_0$ via a 2-layer Perceiver <Cite id="flowhoi-paper" where="§IV-C, Eqs. 12–15; App. A" /><Cite id="flowhoi-hot3d-config" where="scene_perceiver_num_latents, scene_perceiver_layers" />:
+Frozen Concerto extracts geometric features $\mathbf{E} \in \mathbb{R}^{N_s \times d_e}$ ($d_e = 1{,}536$) and frozen SceneSplat extracts semantic features $\mathbf{U} \in \mathbb{R}^{N_s \times d_u}$ ($d_u = 768$) <Cite id="flowhoi-paper" where="§IV-C, Eq. 11; App. A" />. Linear maps $\Phi_e, \Phi_u$ project both to width $d_h = 512$. A learned gate $\boldsymbol{\alpha} \in \mathbb{R}^{d_h}$ then decides, for each channel, how much semantic feature to add. Each point's position, encoded as Fourier features $\gamma(\mathbf{X})$, is appended. A 2-layer Perceiver with $L_s = 256$ queries $\mathbf{Q}_0$ compresses the result <Cite id="flowhoi-paper" where="§IV-C, Eqs. 12–15; App. A" /><Cite id="flowhoi-hot3d-config" where="scene_perceiver_num_latents, scene_perceiver_layers" />:
 
 $$
 \mathbf{F} = \Phi_e(\mathbf{E}) + \sigma(\boldsymbol{\alpha}) \odot \Phi_u(\mathbf{U}), \qquad \mathbf{S}_{\text{local}} = \mathrm{Perceiver}\bigl(\Psi([\mathbf{F},\, \gamma(\mathbf{X})]);\, \mathbf{Q}_0\bigr) \in \mathbb{R}^{L_s \times d_s}
 $$
 
-The Perceiver cuts scene cross-attention cost from $\mathcal{O}(N \cdot N_s)$ to $\mathcal{O}(L_s \cdot N_s + N \cdot L_s)$, while a 6-layer ViT encodes a $48 \times 48 \times 24$ occupancy grid $\mathbf{V}$ into $\mathbf{S}_{\text{global}} \in \mathbb{R}^{1 \times d_s}$ for [[adaln]] <Cite id="flowhoi-paper" where="§IV-C, Eqs. 15–16; App. A" /><Cite id="flowhoi-hot3d-config" where="voxel_grid_size, vit_depth" />. During training, a 4-layer Transformer motion encoder and pooled T5-Large text features are aligned with a symmetric InfoNCE loss $\mathcal{L} = \mathcal{L}_{\text{flow}} + \lambda_{\text{align}}\mathcal{L}_{\text{align}}$ ($\lambda_{\text{align}} = 0.1$) <Cite id="flowhoi-paper" where="§IV-C, Eqs. 20–21, 26; App. A" />.
+The Perceiver cuts scene cross-attention cost from $\mathcal{O}(N \cdot N_s)$ to $\mathcal{O}(L_s \cdot N_s + N \cdot L_s)$. A 6-layer ViT separately encodes a $48 \times 48 \times 24$ occupancy grid $\mathbf{V}$ into $\mathbf{S}_{\text{global}} \in \mathbb{R}^{1 \times d_s}$ for [[adaln]] <Cite id="flowhoi-paper" where="§IV-C, Eqs. 15–16; App. A" /><Cite id="flowhoi-hot3d-config" where="voxel_grid_size, vit_depth" />.
+
+So that motion matches the text, a symmetric InfoNCE loss $\mathcal{L}_{\text{align}}$ pulls the output of a 4-layer motion encoder toward the pooled T5-Large features of its own instruction and away from others. The total loss is $\mathcal{L} = \mathcal{L}_{\text{flow}} + \lambda_{\text{align}}\mathcal{L}_{\text{align}}$ ($\lambda_{\text{align}} = 0.1$) <Cite id="flowhoi-paper" where="§IV-C, Eqs. 20–21, 26; App. A" />.
 
 <Callout type="note" title="Paper vs. released code and configs">
 Section IV-C (Eqs. 12–13) and `GatedSceneFusion` in `model/hoi_dit_scene.py` fuse Concerto and SceneSplat features with the channel-wise sigmoid gate $\mathbf{F} = \tilde{\mathbf{E}} + \sigma(\boldsymbol{\alpha}) \odot \tilde{\mathbf{U}}$, whereas Appendix A describes bidirectional cross-attention <Cite id="flowhoi-paper" where="§IV-C, Eqs. 12–13; App. A" /><Cite id="flowhoi-repo" where="model/hoi_dit_scene.py" />. Similarly, Appendix A quotes up to $N_s = 25{,}000$ FPS scene points and $N = 200$ frames, while `hot3d_full/args.json` trains with `max_scene_points: 10000` (`scene_fps1024`) and `num_frames: 224` cropped to $200$ at inference <Cite id="flowhoi-hot3d-config" where="max_scene_points, num_frames" /><Cite id="flowhoi-repo" where="sample/condition_hands.py" />.
 </Callout>
 
-Ablating the text and scene encoders in Table III confirms that combining T5 with $\mathcal{L}_{\text{align}}$ raises action recognition accuracy from $0.89$ (CLIP) to $0.94$, and fusing Concerto geometry with SceneSplat semantics outperforms either 3D encoder alone on both action recognition (AR) and final object displacement error (FDE) <Cite id="flowhoi-paper" where="§V-F, Tab. III" />.
+Are both encoders needed? Table III removes or swaps them one at a time. T5 with $\mathcal{L}_{\text{align}}$ raises action recognition accuracy (AR) from $0.89$ with CLIP to $0.94$. Using Concerto and SceneSplat together beats either one alone, both on AR and on final object position error (FDE) <Cite id="flowhoi-paper" where="§V-F, Tab. III" />.
 
 <Spec
   title="Text and 3D scene conditioning ablations (Table III)"
@@ -229,7 +236,7 @@ Ablating the text and scene encoders in Table III confirms that combining T5 wit
 
 ## EgoDex reconstruction and robot execution
 
-Mocap datasets with 3D object meshes (GRAB <Cite id="grab-paper" /> has $1{,}335$ clips; HOT3D provides $1{,}802$ clips) are small, whereas EgoDex provides large-scale 3D hand keypoints and text without 3D object meshes <Cite id="flowhoi-paper" where="§IV-B; §V-A; App. D" />. Because an object stays static before lift-off at $t_g$, FlowHOI reconstructs metric object meshes from EgoDex videos in three steps to pretrain Stage 1, and retargets Stage 2 trajectories to simulated and physical bimanual Franka-Allegro robots <Cite id="flowhoi-paper" where="§IV-B; §V-C; §V-E" />.
+Motion-capture datasets with 3D object meshes are small: GRAB <Cite id="grab-paper" /> has $1{,}335$ clips and HOT3D provides $1{,}802$. EgoDex has far more video with 3D hand keypoints and text, but no object meshes <Cite id="flowhoi-paper" where="§IV-B; §V-A; App. D" />. The object does not move before lift-off at $t_g$, so one metric mesh can be reconstructed from the video. FlowHOI does this in three steps to pretrain Stage 1. Separately, it retargets Stage 2 motion to simulated and physical two-arm Franka-Allegro robots <Cite id="flowhoi-paper" where="§IV-B; §V-C; §V-E" />.
 
 <ArchDiagram
   title="EgoDex static-grasp curation and robot retargeting pipeline (symbols)"
@@ -254,13 +261,15 @@ Mocap datasets with 3D object meshes (GRAB <Cite id="grab-paper" /> has $1{,}335
   caption="During the pre-grasp prefix [0, t_g] the target object is static, allowing SAM3D and metric depth to recover a single object mesh M and align it to tracked MANO hands by optimizing Δp^o and Δθ. At inference, generated MANO trajectories are scaled by 1.6×, solved via PyRoki IK, and tracked by a DexTrack PPO policy."
 />
 
-The curation pipeline smooths wrist velocity ($\sigma = 2.0$) and detects $t_g$ where speed hits a local minimum inside a $1\text{ s}$ window with a $> 30^\circ$ wrist rotation change <Cite id="flowhoi-paper" where="§IV-B; App. C-A" />. Across 8 frames from $[0, t_g]$, GPT-4o extracts the object noun, SAM3 segments the object, Depth Anything 3 estimates metric depth, and SAM3D reconstructs a metric mesh $\mathcal{M}$ <Cite id="flowhoi-paper" where="§IV-B; App. C-B" />. PyRoki IK fits [[mano]] at $t_g$ and optimizes an object offset $\Delta \boldsymbol{p}^o \in \mathbb{R}^3$ and pose correction $\Delta \boldsymbol{\theta} \in \mathbb{R}^{24}$ propagated across $0 \dots t_g$ <Cite id="flowhoi-paper" where="§IV-B; App. C-C" />:
+To find $t_g$, the pipeline smooths wrist velocity ($\sigma = 2.0$) and picks a speed minimum with a $> 30^\circ$ wrist rotation inside a $1\text{ s}$ window <Cite id="flowhoi-paper" where="§IV-B; App. C-A" />. Across 8 frames from $[0, t_g]$, GPT-4o extracts the object noun, SAM3 segments the object, Depth Anything 3 estimates metric depth, and SAM3D reconstructs a metric mesh $\mathcal{M}$ <Cite id="flowhoi-paper" where="§IV-B; App. C-B" />. PyRoki, an inverse kinematics (IK) solver, fits [[mano]] at $t_g$ and optimizes an object offset $\Delta \boldsymbol{p}^o \in \mathbb{R}^3$ and pose correction $\Delta \boldsymbol{\theta} \in \mathbb{R}^{24}$ propagated across $0 \dots t_g$ <Cite id="flowhoi-paper" where="§IV-B; App. C-C" />:
 
 $$
 \min_{\Delta \boldsymbol{p}^o,\, \Delta \boldsymbol{\theta}}\; \mathcal{L}_{\text{dist}} + \lambda_{\text{pen}}\mathcal{L}_{\text{pen}} + \lambda_{\text{reg}}\mathcal{L}_{\text{reg}}
 $$
 
-Here $\mathcal{L}_{\text{dist}}$ pulls at least three fingertips (including the thumb) onto the surface while $\mathcal{L}_{\text{pen}}$ penalizes interior penetration, cutting grasp error (GE) on GRAB by $40\%$ (from $0.10\text{ mm}$ to $0.06\text{ mm}$) <Cite id="flowhoi-paper" where="§IV-B; §V-F, Tab. II" />. To execute on dual 7-DOF Franka Panda arms with 16-DOF, 4-finger Allegro Hand v5 hands ($\sim 1.6\times$ human scale), FlowHOI scales [[mano]] keypoints by $1.6\times$, offsets ring-finger keypoints laterally for the pinky, solves joint angles with PyRoki IK, and tracks them with a DexTrack PPO residual policy in Isaac Gym <Cite id="flowhoi-paper" where="§V-C; §V-E; App. E; App. F" />.
+Here $\mathcal{L}_{\text{dist}}$ pulls at least three fingertips (including the thumb) onto the surface while $\mathcal{L}_{\text{pen}}$ penalizes interior penetration, cutting grasp error (GE) on GRAB by $40\%$ (from $0.10\text{ mm}$ to $0.06\text{ mm}$) <Cite id="flowhoi-paper" where="§IV-B; §V-F, Tab. II" />.
+
+The robot has two 7-DOF Franka Panda arms. Its 16-DOF Allegro Hand v5 hands differ from human hands: they have 4 fingers and are $\sim 1.6\times$ larger. So FlowHOI scales the [[mano]] keypoints by $1.6\times$ and shifts the ring-finger keypoints sideways to stand in for the pinky. PyRoki IK solves the joint angles. A DexTrack PPO residual policy, which adds small learned corrections, tracks them in Isaac Gym <Cite id="flowhoi-paper" where="§V-C; §V-E; App. E; App. F" />.
 
 <Spec
   title="Main quantitative comparison on GRAB and HOT3D (Table I and Table II)"
@@ -285,4 +294,4 @@ Here $\mathcal{L}_{\text{dist}}$ pulls at least three fingertips (including the 
 - [[dit]] and [[transformer-block]]: 8-block `AXD` stack combining bidirectional [[mha]] temporal self-attention, cross-attention to text and Perceiver scene tokens, and a dense GELU FFN <Cite id="flowhoi-paper" where="§IV-C; App. A" />.
 - [[adaln]]: adaptive layer normalization (`adaLN-Zero` in code) driven by the flow timestep $\tau$ in Stage 1 and by $\tau$ plus the ViT global scene token $\mathbf{S}_{\text{global}}$ in Stage 2 <Cite id="flowhoi-paper" where="§IV-C, Eq. 16; App. A" /><Cite id="flowhoi-repo" where="model/hoi_dit_scene.py" />.
 - [[mano]]: parametric 3D hand surface model providing the $24$-D PCA articulation space and $21$ 3D joints for both hands <Cite id="flowhoi-paper" where="§IV-A, Eq. 8" />.
-- Related motion and action systems: [[stablehand]] (which uses the same 8-block `AXD` flow-matching DiT backbone for observation-anchored hand motion recovery) and [[vla]] (which maps visual and language context directly to robot actions).
+- Related motion and action systems: [[stablehand]] uses the same 8-block `AXD` flow-matching DiT to recover hand motion from video observations. [[vla]] maps images and language directly to robot actions.

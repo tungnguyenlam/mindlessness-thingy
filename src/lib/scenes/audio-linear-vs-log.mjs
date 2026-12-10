@@ -19,23 +19,23 @@ export default {
   viewBox: [460, 248],
   beats: [
     {
-      say: 'Raw linear FFT: the main tone f0 fills the chart while quiet harmonics 3f0, 4f0 disappear near zero.',
+      say: 'On a linear scale, the main tone f0 fills the chart. Quiet harmonics 3f0 and 4f0 almost vanish.',
       state: { dbMix: 0, melMix: 0 },
       ms: 3600,
     },
     {
-      say: 'Log magnitude (dB = 10 log10) compresses huge energy ratios, lifting quiet harmonics into clear view.',
+      say: 'Log magnitude (dB = 10 log10) shrinks the large energy gaps, so quiet harmonics become visible.',
       state: { dbMix: 1, melMix: 0 },
       tween: 1000,
       ms: 4000,
     },
     {
-      say: 'Now look at frequency: linear Hz squeezes lower musical octaves (400–1600 Hz) into the bottom half.',
+      say: 'Now frequency: linear Hz squeezes the lower octaves (400–1600 Hz) into the bottom half.',
       state: { dbMix: 1, melMix: 0 },
       ms: 3200,
     },
     {
-      say: 'Mel / log-Hz bends the ruler: narrow bands below 1 kHz, wide bands above—matching human pitch.',
+      say: 'Mel uses narrow bands below 1 kHz and wide bands above, close to how we hear pitch.',
       state: { dbMix: 1, melMix: 1 },
       tween: 1100,
       ms: 4400,

@@ -15,19 +15,19 @@ export default {
   viewBox: [460, 256],
   beats: [
     {
-      say: 'One FP32 scale captures the whole tensor’s overall magnitude before splitting into blocks.',
+      say: 'First, one FP32 scale records how large the values of the whole tensor are.',
       state: { blkScale: 0, pack: 0, cost: 0, hot: 'tensor' },
     },
     {
-      say: 'Each 16-value block computes its own FP8 scale so small blocks keep fine resolution.',
+      say: 'Each block of 16 values gets its own FP8 scale, so blocks of small values keep detail.',
       state: { blkScale: 1, pack: 0, cost: 0, hot: 'block' },
     },
     {
-      say: 'Rescaled values snap onto 4-bit E2M1 codes (1 sign, 2 exponent, 1 mantissa bit).',
+      say: 'Each rescaled value is rounded to a 4-bit E2M1 code: 1 sign, 2 exponent, 1 mantissa bit.',
       state: { blkScale: 1, pack: 1, cost: 0, hot: 'e2m1' },
     },
     {
-      say: '16 × 4-bit values plus one 8-bit FP8 scale average 4.5 bits per element (~3.6× smaller than BF16).',
+      say: 'With the block’s 8-bit scale, this is 4.5 bits per value, about 3.6× smaller than BF16.',
       state: { blkScale: 1, pack: 1, cost: 1, hot: 'bytes' },
     },
   ],

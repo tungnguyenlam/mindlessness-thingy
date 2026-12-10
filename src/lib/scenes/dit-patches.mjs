@@ -62,7 +62,7 @@ export default {
       state: { noiseIn: 0.92, noiseOut: 0.82, fine: 1, adaln: 0.3, hot: 'dial' },
     },
     {
-      say: 'Every DiT block keeps width d fixed while t and class c modulate via adaLN.',
+      say: 'Every DiT block has width d. The timestep t and class c control it through adaLN.',
       state: { noiseIn: 0.92, noiseOut: 0.55, fine: 0, adaln: 1, hot: 'dit' },
     },
     {

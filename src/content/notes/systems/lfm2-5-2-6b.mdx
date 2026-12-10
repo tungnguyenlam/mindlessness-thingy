@@ -1,7 +1,7 @@
 ---
 title: LFM2.5-2.6B
 kind: system
-summary: The 2.69B LFM2.5 turned into an on-device agent. Four-stage post-training, including RL inside real agent harnesses, on the 2.6B-Base backbone.
+summary: The 2.69B LFM2.5 trained to work as an agent on a device. It takes the 2.6B-Base backbone through four stages of post-training, ending with RL inside real agent software.
 domains: [llm, attention, inference]
 prerequisites: []
 builds_on: [lfm2-5-2-6b-base]
@@ -9,16 +9,16 @@ contrasts_with: []
 related: [lfm2-5-1-2b-thinking]
 sources: [lfm2-5-2-6b-card, lfm2-5-2-6b-config, lfm2-5-2-6b-blog, lfm2-5-2-6b-base-config]
 status: draft
-updated: 2026-10-16
+updated: 2026-12-10
 ---
 
-LFM2.5-2.6B is [[lfm2-5-2-6b-base]] after agentic post-training. The 30-layer [[hybrid-conv-attention]] stack is the same 22 [[gated-short-conv]] plus 8 [[gqa]] layout; `layer_types` matches Base exactly <Cite id="lfm2-5-2-6b-config" where="layer_types" />. What is new is a four-stage pipeline that trains the model inside real agent harnesses, and a chat template that always thinks before it answers <Cite id="lfm2-5-2-6b-card" />.
+An agent has to call tools over many turns and recover from errors, which pre-training alone does not teach. LFM2.5-2.6B is [[lfm2-5-2-6b-base]] trained for this job. Four stages of post-training end inside real agent harnesses, the programs that run the model's tool calls. The chat template also makes the model think before every answer. The 30-layer [[hybrid-conv-attention]] stack keeps Base's 22 [[gated-short-conv]] and 8 [[gqa]] layers, and `layer_types` matches Base exactly <Cite id="lfm2-5-2-6b-config" where="layer_types" /> <Cite id="lfm2-5-2-6b-card" />.
 
 ## At a glance
 
 <ArchDiagram
   title="From Base to the agent checkpoint"
-  caption="No new mixer. Post-training runs SFT, specialist teachers, on-policy distillation, then GRPO inside unmodified agent harnesses."
+  caption="The layers stay as in Base. Post-training runs SFT, trains specialist teachers, distills them into one student, then runs GRPO (a form of reinforcement learning) inside unmodified agent harnesses."
   blocks={[
     { id: 'base', label: '2.6B-Base', sub: '22 conv + 8 GQA', role: 'weight', col: 1, row: 0, link: 'lfm2-5-2-6b-base' },
     { id: 'sft', label: 'Two-round SFT', role: 'op', col: 1, row: 1 },
@@ -60,26 +60,26 @@ The card calls this checkpoint a pure reasoning model: the chat template starts 
 
 <Stepper title="Base to LFM2.5-2.6B">
   <Step title="Two rounds of SFT">
-    Broad coverage first, then a second round that up-weights agentic tasks, reasoning and tool use. Across both rounds the SFT mix is about seven times the mix used for LFM2.5-8B-A1B, with more tool use, web search, software-engineering and agent traces.
+    The first round covers many tasks. The second gives more weight to agent tasks, reasoning and tool use. Across both rounds the SFT data is about seven times that used for LFM2.5-8B-A1B, with more tool use, web search, software engineering and agent traces.
   </Step>
   <Step title="Teacher specialization">
-    From that SFT checkpoint, one specialist per domain is trained with a focused SFT round and then RL with verifiable rewards. The blog lists specialists for instruction following, math, knowledge including hallucination control, code, tool use, and long context.
+    From that SFT checkpoint, one specialist per domain is trained with a focused SFT round and then reinforcement learning with checkable rewards. The blog lists specialists for instruction following, math, knowledge including hallucination control, code, tool use, and long context.
   </Step>
   <Step title="Multi-domain on-policy distillation">
-    The student rolls out under its own policy. Each prompt is routed to the matching teacher, which provides token-level feedback. Because the teachers branched from the same SFT checkpoint, the blog describes the supervision as close enough to the student's distribution to stay stable.
+    The student, the single model being trained, writes its own answers. The teacher for each prompt's domain then gives feedback on every token. Because the teachers branched from the same SFT checkpoint, the blog describes the supervision as close enough to the student's distribution to stay stable.
   </Step>
   <Step title="Agentic RL in real harnesses">
-    Multi-turn GRPO runs inside unmodified harnesses (the blog names Hermes Agent and OpenClaw). A sandbox executes tools; an outcome reward mixes an LLM-as-judge rubric, programmatic checks and a hard safety gate. A harness proxy records token-level trajectories without changing the agent.
+    GRPO runs over many turns inside unmodified harnesses (the blog names Hermes Agent and OpenClaw). A sandbox runs the tools. The reward for the result combines an LLM judge, automatic checks and a strict safety condition. A proxy records every token of each run without changing the agent.
   </Step>
 </Stepper>
 
-A 328M speculative-decoding drafter (LFM2.5-2.6B-DSpark) is released with the weights; the card quotes about 2.6× faster decode with identical outputs <Cite id="lfm2-5-2-6b-card" />. The card recommends agentic workloads, tool use, extraction, RAG and long-context work, and not agentic coding or knowledge-heavy tasks <Cite id="lfm2-5-2-6b-card" />.
+Liquid also releases a 328M drafter for speculative decoding (LFM2.5-2.6B-DSpark). The card quotes about 2.6× faster decoding with identical outputs <Cite id="lfm2-5-2-6b-card" />. The card recommends agentic workloads, tool use, extraction, RAG and long-context work, and not agentic coding or knowledge-heavy tasks <Cite id="lfm2-5-2-6b-card" />.
 
 ## Tokenizer
 
 <Tokenizer model="lfm2-5-2-6b" />
 
-Same as Base: the [[lfm2-5-128k-tokenizer]], whose chat template writes the begin-of-sequence token and the ChatML turn markers.
+The tokenizer is the same as Base's, the [[lfm2-5-128k-tokenizer]]. Its chat template writes the begin-of-sequence token and the ChatML turn markers.
 
 ## What it reuses
 

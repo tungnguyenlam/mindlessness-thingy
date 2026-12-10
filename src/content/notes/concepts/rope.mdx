@@ -9,10 +9,10 @@ contrasts_with: []
 related: []
 sources: [roformer-paper]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
-Attention ([[mha]]) scores a query against a key with a dot product, and a dot product has no sense of order: shuffle the sentence and every score comes out the same. Position has to enter somewhere. Rotary position embedding (RoPE) enters it as a rotation: every query and key turns by an angle that its own position sets, so a pair's score depends only on how far apart the two tokens are <Cite id="roformer-paper" where="§3.2" />.
+Attention ([[mha]]) scores a query against a key with a dot product, and a dot product has no sense of order: shuffle the sentence and every score comes out the same. So the model has to be told each token's position. Rotary position embedding (RoPE) does this by rotating every query and key by an angle that depends on its position. As a result, position affects a pair's score only through the distance between the two tokens <Cite id="roformer-paper" where="§3.2" />.
 
 ## The idea in one picture
 
@@ -67,24 +67,24 @@ Position enters only as a rotation angle, so a pair's score depends on the gap $
 
 Read each vector as a bundle of arrows, one per plane of numbers. Turning both arrows of a plane, each by its own angle, changes the angle between them by the difference of the two turns. That difference is all the score can see.
 
-Rotations compose by adding angles, which is the whole trick:
+The method works because two rotations combine by adding their angles. $R_m$ is the rotation for position $m$, so:
 
 $$
 (R_m)^{\top} R_n = R_{n-m}
 $$
 
-so the score collapses to one rotation for the gap:
+This means the score needs only one rotation, for the gap between the tokens:
 
 $$
 q_m^{\top} k_n = (R_m q)^{\top} (R_n k) = q^{\top} R_m^{\top} R_n k = q^{\top} R_{n-m} k
 $$
 
-Only $n - m$ survives: the same distance scores the same anywhere in the sequence.
+So two vectors at the same distance get the same score anywhere in the sequence.
 
-$R_m$ is block-diagonal. The $d_h$ numbers of a head are read as planes, and plane $i$ turns at its own frequency $\theta_i = 10000^{-2(i-1)/d_h}$ (the paper writes the rotated width as $d$) <Cite id="roformer-paper" where="§3.2.2" />. Over a long gap a fast plane turns far and its contribution fades, while a slow plane has barely turned. The paper proves that decay of the score with distance <Cite id="roformer-paper" where="§3.3" />.
+$R_m$ is block-diagonal: it splits the $d_h$ numbers of a head into pairs and rotates each pair on its own. Each pair is one plane, and plane $i$ turns at its own frequency $\theta_i = 10000^{-2(i-1)/d_h}$ (the paper writes the rotated width as $d$) <Cite id="roformer-paper" where="§3.2.2" />. The paper shows that the score decays as the distance grows <Cite id="roformer-paper" where="§3.3" />.
 
 Nothing per position is learned: the angle comes from the index and the fixed frequencies. The paper lists sequence-length flexibility among RoPE's properties <Cite id="roformer-paper" where="Abstract" />.
 
 ## What it costs
 
-The rotation itself is cheap: the paper gives an efficient realization that avoids multiplying by a full matrix <Cite id="roformer-paper" where="§3.4.2" />. The real cost sits in the [[kv-cache]]: a key is stored already rotated, so it belongs to its position and no other. [[mla]] pays for that coupling directly, since a key rebuilt from a latent cannot be rotated after the fact, and carries position in a separate channel instead.
+The rotation itself is cheap: the paper gives an efficient realization that avoids multiplying by a full matrix <Cite id="roformer-paper" where="§3.4.2" />. The limitation appears in the [[kv-cache]]: a key is stored already rotated, so it is valid for its own position only. This matters for [[mla]], which rebuilds keys from a latent and cannot fold a position-dependent rotation into that step. MLA therefore carries position in a separate channel.

@@ -9,20 +9,24 @@ contrasts_with: []
 related: [stablehand, flowhoi, vla, vla-cpp, dit, mano]
 sources: [humanego-paper, humanego-repo, humanego-serve-bread-config, project-aria-paper, act-paper, wilor-paper]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-Training manipulation policies on robot teleoperation requires hundreds of hardware-specific demonstrations <Cite id="humanego-paper" where="§1" />. Human egocentric video is much faster to collect—a person wearing Project Aria smart glasses <Cite id="project-aria-paper" /> can record a task in $30\text{–}40\text{ s}$ anywhere—but human hands and robot grippers differ in both visual appearance and 3D kinematics <Cite id="humanego-paper" where="§1; App. D.2" />. HumanEgo bridges both sides of this embodiment gap without any robot demonstrations or internet-scale pretraining, reaching $92.5\%$ average real-world success from $30\text{ min}$ of human video per task ($75.0\%$ from $15\text{ min}$) and transferring zero-shot across Trossen, Franka, and UR10 arms <Cite id="humanego-paper" where="Abstract; §4.1; §4.3" />.
+Teaching a robot a task usually means collecting hundreds of demonstrations by remote control on that particular robot <Cite id="humanego-paper" where="§1" />. Video of a person doing the task is much faster to record: with Project Aria smart glasses <Cite id="project-aria-paper" />, one demonstration takes $30\text{–}40\text{ s}$ anywhere. But a human hand does not look or move like a robot gripper <Cite id="humanego-paper" where="§1; App. D.2" />. This is the embodiment gap.
+
+HumanEgo trains on human video only, with no robot demonstrations and no internet-scale pretraining. With $30\text{ min}$ of video per task it reaches $92.5\%$ average success on real robots ($75.0\%$ with $15\text{ min}$), and the same policy runs on Trossen, Franka and UR10 arms <Cite id="humanego-paper" where="Abstract; §4.1; §4.3" />.
 
 <ModelOverview model="humanego" />
 
-Four ideas make zero-shot transfer work from minutes of video <Cite id="humanego-paper" where="§1; §3" />:
-- **Visual and kinematic embodiment bridge:** each frame has the human arm inpainted out, a virtual gripper and object keypoints rendered in its place, and the thumb–index pair mapped to an $\mathrm{SE}(3)$ gripper pose via MCP joints <Cite id="humanego-paper" where="§3.2; §3.3; App. E.3" />.
-- **Interaction-Centric Tokens (ICT):** every hand and object becomes a $29\text{-D}$ entity token combining its pose in a frozen episode reference frame with the relative poses of both hands in that entity's local frame, which are exact viewpoint-invariant <Cite id="humanego-paper" where="§3.3, Eq. 1" />.
+Four ideas make this work without robot data <Cite id="humanego-paper" where="§1; §3" />. The first two close the embodiment gap:
 
-Two further choices handle learning from scarce trajectories and deployment <Cite id="humanego-paper" where="§3.4; §3.5" />:
-- **Flow-matching decoder with dense auxiliary objectives:** a 6-layer [[transformer-block]] decoder generates $50$-step bimanual [[action-chunking|action chunks]] via [[flow-matching]], while object-motion, 2D-trace, and latent-consistency heads amplify supervision <Cite id="humanego-paper" where="§3.4, Eqs. 2–3; App. F.1" />.
-- **Frontend swap at deployment:** the trained policy weights stay untouched on the robot; only the upstream perception modules swap from multi-view SLAM triangulation to static RGB-D depth back-projection and arm forward kinematics at $10\text{ Hz}$ <Cite id="humanego-paper" where="§3.5; App. G.1" />.
+- **Visual and kinematic embodiment bridge:** the human arm is painted out of each image and a virtual gripper plus object keypoints are drawn instead. The hand pose becomes a gripper position and rotation, using the thumb, index finger and knuckles (MCP joints) <Cite id="humanego-paper" where="§3.2; §3.3; App. E.3" />.
+- **Interaction-Centric Tokens (ICT):** every hand and object becomes one $29\text{-D}$ token. It holds the thing's pose in a fixed frame of the episode, plus both hands' poses as seen from that thing. The second part does not change when the camera moves <Cite id="humanego-paper" where="§3.3, Eq. 1" />.
+
+The other two handle the small amount of data and the move to the robot <Cite id="humanego-paper" where="§3.4; §3.5" />:
+
+- **Flow-matching decoder with dense auxiliary objectives:** a 6-layer [[transformer-block]] decoder uses [[flow-matching]] to generate $50$ future actions for both arms at once (an [[action-chunking|action chunk]]). Extra outputs predict object motion, 2D image paths and future hand tokens, so each video teaches more <Cite id="humanego-paper" where="§3.4, Eqs. 2–3; App. F.1" />.
+- **Frontend swap at deployment:** the trained weights are not changed for the robot. Only the perception code that builds the inputs is replaced, using a depth camera and the arm's joint readings (forward kinematics) at $10\text{ Hz}$ <Cite id="humanego-paper" where="§3.5; App. G.1" />.
 
 ## At a glance
 
@@ -30,7 +34,7 @@ The model card below describes the bimanual policy configuration ($D_a = 20$ act
 
 <ModelSpec model="humanego" />
 
-Comparing HumanEgo with [[stablehand]] and [[flowhoi]] shows how three egocentric manipulation pipelines use [[flow-matching]] transformers at different levels of abstraction: StableHand and FlowHOI denoise full-sequence [[mano]] hand meshes with 8-block [[dit]] stacks ($d = 512$), whereas HumanEgo compresses hands and objects into $29\text{-D}$ rigid entity tokens and runs a compact 6-block decoder ($d = 384$) in a closed $10\text{ Hz}$ robot control loop.
+[[stablehand]] and [[flowhoi]] also use [[flow-matching]] transformers on first-person data, but they generate detailed [[mano]] hand motion over whole clips with 8-block [[dit]] stacks ($d = 512$). HumanEgo describes each hand and object only as a rigid pose in a $29\text{-D}$ token. Its smaller 6-block decoder ($d = 384$) can then run inside a $10\text{ Hz}$ robot control loop.
 
 <Compare
   models={["humanego", "stablehand", "flowhoi"]}
@@ -40,7 +44,7 @@ Comparing HumanEgo with [[stablehand]] and [[flowhoi]] shows how three egocentri
 
 ## Visual and kinematic embodiment bridge
 
-Passing raw human video directly to a policy fails on a robot ($7.5\%$ success on Water Flowers) because the visual stream shows human skin and fingers while the kinematic labels come from a 21-joint hand skeleton recorded by a moving head-mounted camera <Cite id="humanego-paper" where="§4.4, Fig. 9; App. E" />. HumanEgo removes the human body from both streams before the policy ever sees them <Cite id="humanego-paper" where="§3.2; §3.3" />.
+A policy trained on raw human video fails on a robot, with $7.5\%$ success on Water Flowers. The images show human skin and fingers, and the action labels describe a 21-joint hand seen from a moving head camera <Cite id="humanego-paper" where="§4.4, Fig. 9; App. E" />. HumanEgo removes the human body from both the images and the labels before the policy sees them <Cite id="humanego-paper" where="§3.2; §3.3" />.
 
 <ArchDiagram
   title="Visual inpainting, MCP gripper retargeting, and kinematic grasp latching"
@@ -66,17 +70,19 @@ Passing raw human video directly to a policy fails on a robot ($7.5\%$ success o
   caption="On the visual branch, SAM2 and LaMa erase the human arm and overlay a virtual parallel-jaw gripper and object keypoints. On the spatial branch, five hand keypoints define a pinch-stable SE(3) gripper frame, and multi-view triangulation initializes the 6-DoF object pose before kinematic latching propagates it through hand occlusion."
 />
 
-On the visual branch, a phase detector drops walking, the $\sim 1\text{ s}$ pre-episode head sweep, and transition buffers, keeping only active manipulation frames ($v_{\text{stop}} < 0.03\text{ m/s}$, $w_{\text{stop}} < 0.15\text{ rad/s}$ for $\ge 15$ frames) <Cite id="humanego-paper" where="App. E.1; App. E.2, Tab. 1" />. SAM2 segments the arm, LaMa inpaints the background, and a virtual gripper plus object keypoints are rendered onto the $240 \times 320$ frame <Cite id="humanego-paper" where="§3.2; App. F.1, Tab. 1" />.
+On the visual branch, a phase detector drops walking, the $\sim 1\text{ s}$ head sweep and transitions ($v_{\text{stop}} < 0.03\text{ m/s}$, $w_{\text{stop}} < 0.15\text{ rad/s}$ for $\ge 15$ frames) <Cite id="humanego-paper" where="App. E.1; App. E.2, Tab. 1" />. SAM2 and LaMa erase the arm, and the virtual gripper and keypoints are drawn onto the $240 \times 320$ frame <Cite id="humanego-paper" where="§3.2; App. F.1, Tab. 1" />.
 
-On the hand branch, defining a gripper frame from thumb and index fingertips degenerates during a pinch because the tips converge and collapse the jaw axis <Cite id="humanego-paper" where="§3.3; App. E.3" />. HumanEgo uses the fingertip midpoint for position $\mathbf{p}_{\text{ee}} = \tfrac{1}{2}(\mathbf{p}_{\text{thumb tip}} + \mathbf{p}_{\text{index tip}})$, and builds $R_{\text{ee}} = [\mathbf{x}_{\text{ee}} \mid \mathbf{y}_{\text{ee}} \mid \mathbf{z}_{\text{ee}}] \in \mathrm{SO}(3)$ from the wrist $\mathbf{p}_w$ and thumb/index MCP knuckles ($\mathbf{p}_{\text{tMCP}}, \mathbf{p}_{\text{iMCP}}$), which never collapse <Cite id="humanego-paper" where="App. E.3, Eqs. 5–6" />:
+On the hand branch, a frame built from the two fingertips breaks in a pinch, where the tips meet <Cite id="humanego-paper" where="§3.3; App. E.3" />. So only the position uses them, $\mathbf{p}_{\text{ee}} = \tfrac{1}{2}(\mathbf{p}_{\text{thumb tip}} + \mathbf{p}_{\text{index tip}})$. The rotation $R_{\text{ee}} = [\mathbf{x}_{\text{ee}} \mid \mathbf{y}_{\text{ee}} \mid \mathbf{z}_{\text{ee}}] \in \mathrm{SO}(3)$ uses the wrist $\mathbf{p}_w$ and the knuckles ($\mathbf{p}_{\text{tMCP}}, \mathbf{p}_{\text{iMCP}}$), which never meet <Cite id="humanego-paper" where="App. E.3, Eqs. 5–6" />:
 
 $$
 \mathbf{x}_{\text{ee}} = \widehat{\mathbf{p}_{\text{iMCP}} - \mathbf{p}_{\text{tMCP}}}, \qquad \mathbf{y}_{\text{ee}} = \widehat{\tilde{\mathbf{y}} - (\tilde{\mathbf{y}}^\top \mathbf{x}_{\text{ee}})\mathbf{x}_{\text{ee}}}, \qquad \mathbf{z}_{\text{ee}} = \mathbf{x}_{\text{ee}} \times \mathbf{y}_{\text{ee}}
 $$
 
-where $\tilde{\mathbf{y}} = \tfrac{1}{2}(\mathbf{p}_{\text{tMCP}} + \mathbf{p}_{\text{iMCP}}) - \mathbf{p}_w$ and $g = \mathrm{clip}((\|\mathbf{p}_{\text{thumb tip}} - \mathbf{p}_{\text{index tip}}\| - d_{\min}) / (d_{\max} - d_{\min}), 0, 1)$ <Cite id="humanego-paper" where="App. E.3, Eqs. 6–7" />.
+The hat means scaled to length one, $\tilde{\mathbf{y}} = \tfrac{1}{2}(\mathbf{p}_{\text{tMCP}} + \mathbf{p}_{\text{iMCP}}) - \mathbf{p}_w$, and the grasp value is $g = \mathrm{clip}((\|\mathbf{p}_{\text{thumb tip}} - \mathbf{p}_{\text{index tip}}\| - d_{\min}) / (d_{\max} - d_{\min}), 0, 1)$ <Cite id="humanego-paper" where="App. E.3, Eqs. 6–7" />.
 
-On the object branch, Aria Gen1 lacks a depth sensor, so each demo starts with a $\sim 1\text{ s}$ ($\sim 30$-frame) head sweep on a static scene <Cite id="humanego-paper" where="App. E.1, Tab. 1" />. Grounding DINO and SAM2 segment each object, CoTracker3 tracks $N$ contour keypoints across the sweep, SVD triangulation lifts them to 3D via the Aria MPS SLAM pose $T_{\text{SLAM}}$ to give $\mathbf{p}_{\text{obj}}$, and Orient-Anything V2 estimates $R_{\text{obj}}$ <Cite id="humanego-paper" where="§3.3; App. E.1, Eq. 4" />. From grasp onset $t_0$, **kinematic latching** locks the occluded object pose to the hand <Cite id="humanego-paper" where="§3.3" />:
+On the object branch, Aria Gen1 has no depth sensor, so each demo starts with a $\sim 1\text{ s}$ ($\sim 30$-frame) head sweep of the still scene <Cite id="humanego-paper" where="App. E.1, Tab. 1" />. Grounding DINO and SAM2 outline each object, and CoTracker3 follows $N$ outline points. Triangulation (SVD) with the Aria MPS SLAM camera pose $T_{\text{SLAM}}$ gives the position $\mathbf{p}_{\text{obj}}$, and Orient-Anything V2 gives the rotation $R_{\text{obj}}$ <Cite id="humanego-paper" where="§3.3; App. E.1, Eq. 4" />.
+
+From grasp time $t_0$ the hand hides the object. **Kinematic latching** then assumes that the object moves rigidly with the hand <Cite id="humanego-paper" where="§3.3" />:
 
 $$
 T_{\text{obj}}^t = T_{\text{hand}}^t \cdot (T_{\text{hand}}^{t_0})^{-1}\, T_{\text{obj}}^{t_0}
@@ -84,7 +90,7 @@ $$
 
 ## Interaction-Centric Tokens (ICT)
 
-Unstructured 3D point clouds in camera coordinates leave hand–object relationships implicit and tie every coordinate to the camera viewpoint <Cite id="humanego-paper" where="§3.3; §4.1" />. HumanEgo treats each hand and object as an entity $k \in \{1, \dots, N_e\}$ and encodes its spatial state into an Interaction-Centric Token $\mathrm{ICT}_k \in \mathbb{R}^{29}$ <Cite id="humanego-paper" where="§3.3, Eq. 1" />.
+A camera-frame point cloud does not say how a hand sits relative to an object, and it changes when the camera moves <Cite id="humanego-paper" where="§3.3; §4.1" />. So each hand and object, an entity $k \in \{1, \dots, N_e\}$, gets one Interaction-Centric Token $\mathrm{ICT}_k \in \mathbb{R}^{29}$ <Cite id="humanego-paper" where="§3.3, Eq. 1" />.
 
 <Scene
   name="humanego-ict"
@@ -92,15 +98,15 @@ Unstructured 3D point clouds in camera coordinates leave hand–object relations
   caption="Each entity k gets one 29-D token. While raw camera coordinates jump when the head-mounted Aria camera moves or swaps to a robot camera, expressing both hands in entity k's local coordinate frame (^E T_LH, ^E T_RH) cancels the camera transform identically."
 />
 
-Each $\mathrm{SE}(3)$ transform is flattened into $9$ numbers by concatenating a $3\text{-D}$ normalized translation with a continuous $6\text{-D}$ rotation representation, giving the $29\text{-D}$ bimanual token ($20\text{-D}$ in single-hand tasks, which omit the second hand's $9\text{-D}$ block) <Cite id="humanego-paper" where="§3.3, Eq. 1" /><Cite id="humanego-repo" where="utils/ict.py; training/FlowMatchingModel.py" />:
+A pose, or $\mathrm{SE}(3)$ transform, is written as $9$ numbers: a $3\text{-D}$ normalized position and a $6\text{-D}$ form of the rotation that has no jumps. This gives the $29\text{-D}$ bimanual token ($20\text{-D}$ in single-hand tasks, which omit the second hand's $9\text{-D}$ block) <Cite id="humanego-paper" where="§3.3, Eq. 1" /><Cite id="humanego-repo" where="utils/ict.py; training/FlowMatchingModel.py" />:
 
 $$
 \mathrm{ICT}_k = \Bigl[\underbrace{\tau}_{1} \;\Big\|\; \underbrace{{}^{\mathrm{REF}}T_E}_{9} \;\Big\|\; \underbrace{{}^ET_{LH}}_{9} \;\Big\|\; \underbrace{{}^ET_{RH}}_{9} \;\Big\|\; \underbrace{g}_{1}\Bigr] \in \mathbb{R}^{29}
 $$
 
-Here $\tau$ identifies the entity type ($1$ left hand, $2$ right hand, $3$ anchor object, $4$ other object), and ${}^{\mathrm{REF}}T_E$ is entity $k$'s pose in the fixed episode reference frame $\mathrm{REF}$ (the camera pose frozen at the first manipulation frame during human recording, or the static camera frame on the robot) <Cite id="humanego-paper" where="§3.3, Eq. 1; §3.5" /><Cite id="humanego-repo" where="utils/ict.py" />.
+Here $\tau$ gives the entity type ($1$ left hand, $2$ right hand, $3$ anchor object, $4$ other object). ${}^{\mathrm{REF}}T_E$ is the pose of entity $k$ in one fixed reference frame $\mathrm{REF}$ per episode. For human recordings, $\mathrm{REF}$ is the camera pose at the first manipulation frame. On the robot it is the static camera <Cite id="humanego-paper" where="§3.3, Eq. 1; §3.5" /><Cite id="humanego-repo" where="utils/ict.py" />.
 
-The relative blocks ${}^ET_{LH} = T_E^{-1} T_{LH}$ and ${}^ET_{RH} = T_E^{-1} T_{RH}$ express the left and right hands in entity $k$'s local frame $E$, while $g$ stores the grasp state (aperture in $[0, 1]$ for hands; $-1$ sentinel for objects) <Cite id="humanego-paper" where="§3.3, Eq. 1" /><Cite id="humanego-repo" where="utils/ict.py" />. Because $T_E^{-1} T_H$ multiplies out any world-to-camera extrinsic, the $18$ hand–entity numbers in every object token are **exact viewpoint-invariant** <Cite id="humanego-paper" where="§3.3" />.
+The relative blocks ${}^ET_{LH} = T_E^{-1} T_{LH}$ and ${}^ET_{RH} = T_E^{-1} T_{RH}$ give the left and right hands as seen from entity $k$'s own frame $E$. $g$ stores the grasp state (aperture in $[0, 1]$ for hands; $-1$ sentinel for objects) <Cite id="humanego-paper" where="§3.3, Eq. 1" /><Cite id="humanego-repo" where="utils/ict.py" />. In $T_E^{-1} T_H$ the camera transform cancels, so the $18$ hand–entity numbers in every object token are **exactly the same from any viewpoint** <Cite id="humanego-paper" where="§3.3" />.
 
 <Calc
   title="Context sequence and token dimensions in HumanEgo"
@@ -120,7 +126,7 @@ The relative blocks ${}^ET_{LH} = T_E^{-1} T_{LH}$ and ${}^ET_{RH} = T_E^{-1} T_
   note="A 240 × 320 RGB image with 16 × 16 patches produces 15 × 20 = 300 visual tokens, concatenated with max_ict = 8 padded ICT slots to form a 308-token conditioning sequence."
 />
 
-Isolating the visual and spatial branches on Water Flowers (Table below) shows why explicit entity geometry dominates: even replacing human RGB with real robot RGB (zero visual domain gap) plateaus at $32.5\%$ without ICT, whereas adding ICT to raw human RGB jumps from $7.5\%$ to $85.0\%$, and combining inpainted keypoint RGB with ICT reaches $95.0\%$ <Cite id="humanego-paper" where="§4.4, Fig. 9" />.
+Which matters more, better images or the tokens? The Water Flowers test below changes one at a time. Real robot images, with no visual gap at all, reach only $32.5\%$ without ICT. Adding ICT to raw human images raises success from $7.5\%$ to $85.0\%$, and inpainted images with ICT reach $95.0\%$. So the explicit geometry of hands and objects matters most <Cite id="humanego-paper" where="§4.4, Fig. 9" />.
 
 <Spec
   title="Visual vs. spatial representation ablation on Water Flowers (30 min human video, Fig. 9)"
@@ -138,35 +144,35 @@ Isolating the visual and spatial branches on Water Flowers (Table below) shows w
 
 ## Flow-matching policy and dense auxiliary objectives
 
-Minutes of human video contain only a few dozen trajectories ($45$ demonstrations per task for $30\text{ min}$), which makes a policy trained only on hand actions prone to overfitting <Cite id="humanego-paper" where="§1; §3.4; Tab. 1" />. HumanEgo pairs a 6-layer [[flow-matching]] transformer decoder with a learnable region-attention spotlight and three dense auxiliary heads that predict 3D object motion, 2D visual traces, and future latent ICT states <Cite id="humanego-paper" where="§3.4, Eqs. 2–3; App. F.1, Eq. 8" />.
+Minutes of video give only a few dozen demonstrations ($45$ per task for $30\text{ min}$). A policy trained only to copy the hand actions from so few examples tends to overfit <Cite id="humanego-paper" where="§1; §3.4; Tab. 1" />. HumanEgo therefore adds three auxiliary heads to its [[flow-matching]] decoder, which is 6 transformer layers deep. They predict 3D object motion, 2D paths in the image and future ICT states. The decoder also uses a learnable spotlight that focuses attention on one image region <Cite id="humanego-paper" where="§3.4, Eqs. 2–3; App. F.1, Eq. 8" />.
 
 <ModelDiagram
   model="humanego"
   caption="One of the 6 transformer decoder blocks in HumanEgo: the 50 action-chunk tokens attend to each other via bidirectional self-attention and read the 308 RGB + ICT context tokens via cross-attention biased by a Gaussian spotlight around the active anchor object."
 />
 
-Given $\mathbf{x}_t = (1 - t)\mathbf{x}_0 + t\mathbf{x}_1 \in \mathbb{R}^{K \times D_a}$ at $t \sim \mathcal{U}(0, 1)$ with $\mathbf{x}_0 \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$, the decoder predicts $\mathbf{v}_\theta(\mathbf{x}_t, t, s_t)$ toward $\mathbf{x}_1 - \mathbf{x}_0$ <Cite id="humanego-paper" where="§3.4; App. F.1" />. With error $\Delta(\cdot) = \mathbf{v}_\theta(\mathbf{x}_t, t, s_t) - (\mathbf{x}_1 - \mathbf{x}_0)$, the loss weights position ($w_p = 5$), rotation ($w_r = 1$), and grasp ($w_g = 10$) alongside three auxiliary losses <Cite id="humanego-paper" where="§3.4, Eqs. 2–3; App. F.1, Tab. 1" />:
+Training mixes noise $\mathbf{x}_0 \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$ with a true chunk $\mathbf{x}_1$ of $K$ actions of size $D_a$: $\mathbf{x}_t = (1 - t)\mathbf{x}_0 + t\mathbf{x}_1 \in \mathbb{R}^{K \times D_a}$, $t \sim \mathcal{U}(0, 1)$. Seeing the observation $s_t$, the decoder predicts $\mathbf{v}_\theta(\mathbf{x}_t, t, s_t)$ toward $\mathbf{x}_1 - \mathbf{x}_0$ <Cite id="humanego-paper" where="§3.4; App. F.1" />. With error $\Delta(\cdot) = \mathbf{v}_\theta(\mathbf{x}_t, t, s_t) - (\mathbf{x}_1 - \mathbf{x}_0)$, the loss weights position ($w_p = 5$), rotation ($w_r = 1$) and grasp ($w_g = 10$), and adds three auxiliary losses <Cite id="humanego-paper" where="§3.4, Eqs. 2–3; App. F.1, Tab. 1" />:
 
 $$
 \mathcal{L}_{\text{FM}} = \mathbb{E}_{t, \mathbf{x}_0, \mathbf{x}_1}\!\Bigl[w_p \|\Delta \mathbf{p}\|^2 + w_r \|\Delta \mathbf{r}\|^2 + w_g \|\Delta g\|^2\Bigr], \qquad \mathcal{L} = \mathcal{L}_{\text{FM}} + \lambda_{\text{OM}}\mathcal{L}_{\text{OM}} + \lambda_{\text{2D}}\mathcal{L}_{\text{2D}} + \lambda_{\text{LC}}\mathcal{L}_{\text{LC}}
 $$
 
-During cross-attention, **region attention** focuses the $300$ visual patch tokens on the active anchor's 2D projection $(u_0, v_0)$ via a Gaussian spotlight with learnable scale $\sigma$ <Cite id="humanego-paper" where="App. F.1, Eq. 8" />:
+Only part of each image matters, so **region attention** gives more weight in cross-attention to the $300$ patches near the anchor object's image position $(u_0, v_0)$. The spotlight width $\sigma$ is learned <Cite id="humanego-paper" where="App. F.1, Eq. 8" />:
 
 $$
 w(u, v) = \exp\!\left(-\frac{(u - u_0)^2 + (v - v_0)^2}{2\sigma^2}\right)
 $$
 
-The three auxiliary heads supervise complementary spaces without extra labels <Cite id="humanego-paper" where="§3.4; App. F.1" />:
-1. **Object motion ($\mathcal{L}_{\text{OM}}$):** 9-D future 6-DoF object trajectory over $K = 50$, weighted by $0.5(w_p, w_r)$ <Cite id="humanego-paper" where="§3.4; App. F.1, Tab. 1" />.
-2. **2D trace ($\mathcal{L}_{\text{2D}}$):** $K \times 3 \times 2$ normalized 2D coordinates of anchor keypoints ($\lambda_{\text{2D}} = 20$) <Cite id="humanego-paper" where="§3.4; App. F.1, Tab. 1" />.
-3. **Latent consistency ($\mathcal{L}_{\text{LC}}$):** ICT hand tokens $K$ steps ahead with masked MSE ($\lambda_{\text{LC}} \in [0.1, 1.0]$) <Cite id="humanego-paper" where="§3.4; App. F.1, Tab. 1" /><Cite id="humanego-repo" where="training/FlowMatchingModel.py" />.
+The auxiliary heads need no extra labels <Cite id="humanego-paper" where="§3.4; App. F.1" />:
+1. **Object motion ($\mathcal{L}_{\text{OM}}$):** the future 6-DoF object pose (9 numbers) over $K = 50$ steps, weighted by $0.5(w_p, w_r)$ <Cite id="humanego-paper" where="§3.4; App. F.1, Tab. 1" />.
+2. **2D trace ($\mathcal{L}_{\text{2D}}$):** the anchor keypoints' image paths, $K \times 3 \times 2$ normalized coordinates ($\lambda_{\text{2D}} = 20$) <Cite id="humanego-paper" where="§3.4; App. F.1, Tab. 1" />.
+3. **Latent consistency ($\mathcal{L}_{\text{LC}}$):** ICT hand tokens $K$ steps ahead, with masked MSE ($\lambda_{\text{LC}} \in [0.1, 1.0]$) <Cite id="humanego-paper" where="§3.4; App. F.1, Tab. 1" /><Cite id="humanego-repo" where="training/FlowMatchingModel.py" />.
 
 <Callout type="note" title="Paper vs. released code on auxiliary heads">
 In `training/FlowMatchingModel.py`, $\mathcal{L}_{\text{OM}}$ (`use_aux_obj_dynamics`) appends the $9\text{-D}$ object pose to each action-chunk token ($D_a = 20 \to 29$ bimanual, $10 \to 19$ single-hand), while `head_2d_trace` replaces the paper's deconvolution stack with a 2-layer Mish MLP (`384 → 256 → K × targets × 2`) on pooled context tokens alongside a `head_done` termination head ($w_{\text{done}} = 0.2$) <Cite id="humanego-paper" where="App. F.1" /><Cite id="humanego-repo" where="training/FlowMatchingModel.py" />. Because auxiliary losses coincide with the baseline once data reaches $\ge 18\text{ min}$ (Fig. 5), the released 30-min configs set `use_aux_*: False` by default <Cite id="humanego-paper" where="§4.2, Fig. 5" /><Cite id="humanego-serve-bread-config" where="use_aux_obj_dynamics, use_aux_visual_foresight, use_aux_temporal_contrastive" />.
 </Callout>
 
-At $15\text{ min}$ of human data on Water Flowers, each auxiliary objective improves over the $50.0\%$ baseline, and all three combined add $+25.0$ percentage points ($75.0\%$) <Cite id="humanego-paper" where="§4.4, Fig. 10" />.
+The heads help most when data is short. At $15\text{ min}$ of human data on Water Flowers, each one improves on the $50.0\%$ baseline without them. All three together add $+25.0$ percentage points ($75.0\%$) <Cite id="humanego-paper" where="§4.4, Fig. 10" />.
 
 <Spec
   title="Auxiliary objective ablation at 15 minutes of human data on Water Flowers (Fig. 10)"
@@ -183,7 +189,7 @@ At $15\text{ min}$ of human data on Water Flowers, each auxiliary objective impr
 
 ## Zero-shot robot deployment and results
 
-When moving from human training video to a physical robot, nothing inside the policy checkpoint changes: only the upstream perception modules that build the RGB image and ICT tokens are swapped <Cite id="humanego-paper" where="§3.5; App. G.1" />.
+The policy learned from a head camera and human hands, and the robot has neither. Nothing in the policy checkpoint changes. Only the perception code that builds the image and the ICT tokens is replaced <Cite id="humanego-paper" where="§3.5; App. G.1" />.
 
 <Stepper title="From human Aria recording to closed-loop 10 Hz robot execution">
   <Step title="Reference frame alignment (REF)">
@@ -196,11 +202,11 @@ When moving from human training video to a physical robot, nothing inside the po
     Every $100\text{ ms}$ on a single RTX 4090, the robot frontend segments and inpaints the physical robot arms, renders the virtual gripper and object keypoints, reads arm forward kinematics for $T_{\text{ee}}$ and $g$, and propagates grasped objects via kinematic latching to assemble the $29\text{-D}$ ICT tokens <Cite id="humanego-paper" where="§3.5; App. G.1" />.
   </Step>
   <Step title="20-step Euler ODE rollout and smoothed control">
-    Starting from $\mathbf{x}_0 \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$, the policy integrates $\mathbf{x}_{t + \Delta t} \leftarrow \mathbf{x}_t + \mathbf{v}_\theta(\mathbf{x}_t, t, s_t)\Delta t$ over $20$ Euler steps ($\Delta t = 1/20$) to emit a $K = 50$-step [[action-chunking|action chunk]]. The controller subsamples with stride $2$ ($5\text{ Hz}$ effective rate) and a $25$-step look-ahead offset, closes the gripper whenever any horizon step exceeds $0.6$ grasp probability, smooths poses with position EMA ($\alpha = 0.5$), quaternion SLERP, and trajectory-overlap blending ($12$), and clamps steps to a safety cage ($\le 0.08\text{ m}$, $\le 0.02\text{ rad}$) <Cite id="humanego-paper" where="App. G.3, Tab. 1" />.
+    Starting from $\mathbf{x}_0 \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$, the policy integrates $\mathbf{x}_{t + \Delta t} \leftarrow \mathbf{x}_t + \mathbf{v}_\theta(\mathbf{x}_t, t, s_t)\Delta t$ over $20$ Euler steps ($\Delta t = 1/20$) to emit a $K = 50$-step [[action-chunking|action chunk]]. The controller then post-processes the chunk. It takes every second action ($5\text{ Hz}$ effective rate) and looks $25$ steps ahead. It closes the gripper if any step in the chunk has a grasp probability above $0.6$. It smooths poses with a moving average of positions ($\alpha = 0.5$), quaternion interpolation of rotations (SLERP) and blending of overlapping trajectories ($12$). Finally it limits each step for safety ($\le 0.08\text{ m}$, $\le 0.02\text{ rad}$) <Cite id="humanego-paper" where="App. G.3, Tab. 1" />.
   </Step>
 </Stepper>
 
-Across four real-world tasks on dual 6-DoF Trossen WidowX AI arms (40 trials per task), HumanEgo trained on $30\text{ min}$ of human video ($45$ demonstrations) achieves $92.5\%$ average success, outperforming ACT <Cite id="act-paper" /> trained on $30\text{ min}$ of robot teleoperation ($51.2\%$) by $41.3$ percentage points and beating five zero-shot human-video baselines <Cite id="humanego-paper" where="§4.1, Fig. 4" />. Even with $15\text{ min}$ of human video, HumanEgo reaches $75.0\%$ average success <Cite id="humanego-paper" where="§4.1, Fig. 4" />.
+Across four real-world tasks on dual 6-DoF Trossen WidowX AI arms (40 trials per task), HumanEgo trained on $30\text{ min}$ of human video ($45$ demonstrations) achieves $92.5\%$ average success. ACT <Cite id="act-paper" />, trained on $30\text{ min}$ of robot teleoperation, reaches $51.2\%$, which is $41.3$ percentage points lower. HumanEgo also beats five other methods that learn from human video only <Cite id="humanego-paper" where="§4.1, Fig. 4" />. Even with $15\text{ min}$ of human video, HumanEgo reaches $75.0\%$ average success <Cite id="humanego-paper" where="§4.1, Fig. 4" />.
 
 <Spec
   title="Real-world manipulation success rate (%) across 4 tasks (40 trials per task, Fig. 4)"
@@ -218,7 +224,7 @@ Across four real-world tasks on dual 6-DoF Trossen WidowX AI arms (40 trials per
   note="All five zero-shot human-video baselines are reimplemented in the same codebase and share HumanEgo's perception frontend, grasp latching, and controller."
 />
 
-Without retraining or fine-tuning, the same checkpoint transfers across novel robot arms (Franka, UR10), camera setups, and visual environments at $85.0\text{–}91.25\%$ success, requiring only the new camera intrinsics and hand–eye extrinsic <Cite id="humanego-paper" where="§3.5; §4.3, Fig. 7" />.
+The same checkpoint also works on new robot arms (Franka, UR10), camera setups and surroundings without any retraining, at $85.0\text{–}91.25\%$ success. It only needs the new camera's calibration (intrinsics) and its position relative to the arm (hand–eye extrinsic) <Cite id="humanego-paper" where="§3.5; §4.3, Fig. 7" />.
 
 <Spec
   title="Zero-shot generalization, hand-tracker, and co-training studies (Figs. 7, 14–16)"
@@ -236,7 +242,7 @@ Without retraining or fine-tuning, the same checkpoint transfers across novel ro
 />
 
 <Callout type="pitfall" title="Stereo hand tracking and quasi-static grasp assumptions">
-HumanEgo's $95\%$ success on Serve Bread drops to $45\%$ with monocular [[mano]] trackers such as WiLoR <Cite id="wilor-paper" /> and $32.5\%$ with HaMeR because monocular RGB incurs a $5\text{–}11\text{ cm}$ depth scale ambiguity that corrupts the ICT reference frame <Cite id="humanego-paper" where="§5; App. H.1, Figs. 14–15" />. In addition, because object pose is estimated once at episode start and then propagated by kinematic latching, the pipeline assumes a quasi-static scene where grasped objects do not slip or reorient inside the gripper <Cite id="humanego-paper" where="§5; App. B" />.
+HumanEgo depends on accurate 3D hand positions. With a [[mano]] tracker that uses a single camera, its $95\%$ success on Serve Bread drops to $45\%$ (WiLoR <Cite id="wilor-paper" />) or $32.5\%$ (HaMeR). One camera cannot judge depth well, and the resulting $5\text{–}11\text{ cm}$ error corrupts the ICT reference frame <Cite id="humanego-paper" where="§5; App. H.1, Figs. 14–15" />. Also, each object pose is estimated once at the start and then follows the hand. So the pipeline assumes a nearly still (quasi-static) scene, in which grasped objects do not slip or turn inside the gripper <Cite id="humanego-paper" where="§5; App. B" />.
 </Callout>
 
 ## What it reuses
@@ -244,5 +250,5 @@ HumanEgo's $95\%$ success on Serve Bread drops to $45\%$ with monocular [[mano]]
 - [[flow-matching]]: conditional linear interpolation between $\mathbf{x}_0 \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$ and ground-truth action chunks $\mathbf{x}_1$, integrated in $20$ Euler steps <Cite id="humanego-paper" where="§3.4, Eq. 2; App. G.3" />.
 - [[action-chunking]]: predicting a $K = 50$-step horizon per forward pass and replanning synchronously at $10\text{ Hz}$ with look-ahead offset and trajectory blending <Cite id="humanego-paper" where="§3.4; App. G.3, Tab. 1" />.
 - [[transformer-block]] and [[mha]]: 6-layer `AXD` decoder with 8-head bidirectional self-attention, cross-attention over $308$ visual and ICT context tokens, and a dense GELU FFN <Cite id="humanego-paper" where="App. F.1, Tab. 1" /><Cite id="humanego-repo" where="training/FlowMatchingModel.py" />.
-- [[mano]]: evaluated in the hand-tracking study via WiLoR <Cite id="wilor-paper" /> and HaMeR, showing that shared parametric bone priors give identical $1.4\text{ cm}$ Procrustes shape residuals while differing in temporal jerk <Cite id="humanego-paper" where="App. H.1, Fig. 14" />.
-- Related vision-and-action systems: [[stablehand]] (which denoises world-space [[mano]] trajectories from egocentric video using per-part quality scores), [[flowhoi]] (which synthesizes coupled bimanual [[mano]] and 6D object trajectories in 3DGS scenes), and [[vla]] / [[vla-cpp]] (which train and serve vision-language-action policies with [[action-chunking]]).
+- [[mano]]: evaluated in the hand-tracking study via WiLoR <Cite id="wilor-paper" /> and HaMeR, where trackers that share the same hand model have identical $1.4\text{ cm}$ shape errors after alignment (Procrustes) but differ in how much they jitter <Cite id="humanego-paper" where="App. H.1, Fig. 14" />.
+- Related systems: [[stablehand]] recovers world-space [[mano]] motion from first-person video using per-part quality scores. [[flowhoi]] generates hand and object motion in 3DGS scenes. [[vla]] and [[vla-cpp]] cover training and serving vision-language-action policies with [[action-chunking]].

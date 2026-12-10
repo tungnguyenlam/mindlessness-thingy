@@ -57,30 +57,30 @@ export default {
   },
   beats: [
     {
-      say: 'STFT slides a Hann window (N_FFT) by hop H; each FFT column stacks into a 2D spectrogram.',
+      say: 'The STFT slides a window along the sound. Each position gives one column of a spectrogram.',
       state: { winPos: 0.45, winAlpha: 1, fftAlpha: 1, fillCols: 8 },
       ms: 3600,
     },
     {
-      say: '1. Slice a short window (N_FFT samples) and taper edges with a Hann bell so cutoffs do not leak.',
+      say: '1. Cut N_FFT samples and fade both edges (Hann window), so the cut adds fewer false frequencies.',
       state: { winPos: 0.16, winAlpha: 1, fftAlpha: 0.45, fillCols: 2 },
       tween: 900,
       ms: 3400,
     },
     {
-      say: '2. FFT measures how strongly each frequency sine fits inside the window: one column of bins.',
+      say: '2. The FFT measures how much of each frequency is in the window. This is one column.',
       state: { winPos: 0.22, winAlpha: 1, fftAlpha: 1, fillCols: 4 },
       tween: 750,
       ms: 3400,
     },
     {
-      say: '3. Hop forward by H samples across the click: broadband bursts light up every frequency vertically.',
+      say: '3. Move forward by H samples. A click contains all frequencies, so its whole column lights up.',
       state: { winPos: 0.45, winAlpha: 1, fftAlpha: 1, fillCols: 8 },
       tween: 1200,
       ms: 3800,
     },
     {
-      say: '4. Finish scanning to the high tone: steady tones form horizontal bands; clicks form vertical stripes.',
+      say: '4. Steady tones show as horizontal bands, and clicks show as vertical stripes.',
       state: { winPos: 0.84, winAlpha: 1, fftAlpha: 1, fillCols: 15 },
       tween: 1400,
       ms: 4200,

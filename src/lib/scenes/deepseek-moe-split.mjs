@@ -29,19 +29,19 @@ export default {
       tween: 700,
     },
     {
-      say: 'Fine-grained MoE slices each expert into 4 narrower pieces (16 total) and activates 4: same FLOPs, 1,820 mixes.',
+      say: 'Cut each expert into 4 narrow ones and pick 4 of 16: same FLOPs, 1,820 possible sets.',
       state: { split: 1, sh: 0, tok: 0 },
       tween: 1300,
       ms: 4400,
     },
     {
-      say: 'Shared experts handle common facts: S1–S2 run on every token, leaving the router to split the rest.',
+      say: 'Shared experts S1–S2 run on every token and can hold common knowledge. The router picks the rest.',
       state: { split: 1, sh: 1, tok: 0 },
       tween: 1300,
       ms: 4200,
     },
     {
-      say: 'Every token runs the same S1–S2 and picks its own routed pair, so specialists stop duplicating common facts.',
+      say: 'Each token uses S1–S2 plus its own routed pair, so specialists need not repeat common knowledge.',
       state: { split: 1, sh: 1, tok: 2.0 },
       tween: 3400,
       linear: true,
@@ -148,9 +148,9 @@ export default {
     const combos = sh > 0.5 ? 'C(14, 2) = 91 + shared' : split > 0.5 ? 'C(16, 4) = 1,820' : 'C(4, 1) = 4';
     const note =
       sh > 0.5
-        ? 'shared lane absorbs common facts'
+        ? 'shared experts take common facts'
         : split > 0.5
-          ? '455× more mixes at zero extra cost'
+          ? '455× more sets at zero extra cost'
           : 'coarse experts bundle unrelated skills';
     out += text(248, BY + 48, combos, 'tb tm act');
     out += text(248, BY + 72, note, 'ts');

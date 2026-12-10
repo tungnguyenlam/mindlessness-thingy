@@ -32,7 +32,7 @@ export default {
     { say: 'In multi-head attention every query head has its own key and value head. The cache keeps all 8.', state: { m1: 0, m2: 0, m3: 0, T: 3 } },
     { say: 'GQA averages the key and value heads inside each group. Pairs of heads merge into one.', state: { m1: 1, m2: 0, m3: 0, T: 3 }, tween: 1600, ms: 4000 },
     { say: 'Merge again: now four query heads read each shared head, and the cache row halves again.', state: { m1: 1, m2: 1, m3: 0, T: 3 }, tween: 1600, ms: 4000 },
-    { say: 'Every new token adds one row to the cache. GQA’s rows are n_h / n_g times shorter.', state: { m1: 1, m2: 1, m3: 0, T: 6 }, tween: 1800, linear: true, ms: 4000 },
+    { say: 'Every new token adds one cache row. A GQA row is n_h / n_g times shorter than an MHA row.', state: { m1: 1, m2: 1, m3: 0, T: 6 }, tween: 1800, linear: true, ms: 4000 },
     { say: 'One shared head for all queries is MQA: the smallest cache, but quality can drop.', state: { m1: 1, m2: 1, m3: 1, T: 6 }, tween: 1600, ms: 4200 },
   ],
   draw({ m1, m2, m3, T }, { levels }) {

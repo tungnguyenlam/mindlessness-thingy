@@ -12,7 +12,7 @@ status: draft
 updated: 2026-12-10
 ---
 
-A hand has a surface with hundreds of points, but its motion is mostly a few joints turning. MANO uses that: you give it a short list of numbers, and it returns the whole 3D hand <Cite id="mano-paper" where="§3" />. Hand estimators such as the one inside [[stablehand]] predict those numbers instead of the surface. Try it: **bend the fingers** and watch the numbers.
+A hand has a surface with hundreds of points, but its motion is mostly a few joints turning. MANO uses this: you give it a short list of numbers, and it returns the whole 3D hand <Cite id="mano-paper" where="§3" />. Hand estimators such as the one inside [[stablehand]] predict those numbers instead of the surface. Try it: **bend the fingers** and watch the numbers.
 
 <HandLab
   view="control"
@@ -87,7 +87,7 @@ Fingers rarely move alone: when you close your hand, many joints bend together. 
   caption="The basis here is a PCA of made-up everyday grasps computed on this page, not MANO's. Try Vulcan, which is unlike those grasps."
 />
 
-The trade is compactness for reach. A small $k$ gives a short vector that almost always looks like a plausible hand. It also cannot express a pose that is unlike the training grasps, however good the estimator is.
+Choosing the number of components $k$ is a tradeoff. A small $k$ gives a short vector that almost always looks like a plausible hand. But it cannot express a pose that is unlike the training grasps, however good the estimator is.
 
 ## Using it in code
 

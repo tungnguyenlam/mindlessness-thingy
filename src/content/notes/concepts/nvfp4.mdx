@@ -9,10 +9,10 @@ contrasts_with: []
 related: []
 sources: [nemotron-3-super-report, nemotron-3-5-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-Four bits per weight is half of what [[fp8-training]] uses and a quarter of BF16. NVFP4 stores each element as an E2M1 float — one sign bit, two exponent bits, one mantissa bit — and keeps the values usable with two levels of scaling: an FP8 scale per block of consecutive values, and one FP32 scale per tensor <Cite id="nemotron-3-super-report" where="§2.2, Table 3" />. Nemotron 3 Super is the first Nemotron model pretrained in this format <Cite id="nemotron-3-super-report" where="Abstract, §1" />, and Nemotron 3.5 ships its deployment checkpoints quantized with it <Cite id="nemotron-3-5-report" where="§4.1" />.
+Fewer bits per weight mean less memory to store and to read. NVFP4 uses 4 bits, half of what [[fp8-training]] uses and a quarter of BF16. Each element is an E2M1 float: one sign bit, two exponent bits and one mantissa bit. Four bits can only express a few values, so NVFP4 adds two levels of scaling: an FP8 scale per block of consecutive values, and one FP32 scale per tensor <Cite id="nemotron-3-super-report" where="§2.2, Table 3" />. Nemotron 3 Super is the first Nemotron model pretrained in this format <Cite id="nemotron-3-super-report" where="Abstract, §1" />, and Nemotron 3.5 ships its deployment checkpoints quantized with it <Cite id="nemotron-3-5-report" where="§4.1" />.
 
 <Scene
   name="nvfp4-levels"
@@ -24,7 +24,7 @@ Four bits per weight is half of what [[fp8-training]] uses and a quarter of BF16
 
 <ArchDiagram
   title="One tensor, stored as blocks of scaled 4-bit values"
-  caption="The values are stored as E2M1; everything else is bookkeeping around them. One FP32 scale carries the tensor's overall magnitude, and one FP8 scale rescales each block so its values fill E2M1's narrow range."
+  caption="The values are stored as E2M1, and the other boxes are the scales needed to read them back. One FP32 scale holds the overall size of the tensor's values. One FP8 scale per block rescales that block so its values use E2M1's narrow range."
   blocks={[
     { id: 'ten', label: 'Tensor', sub: 'the weights to store', role: 'weight' },
     { id: 'gs', label: 'Tensor scale', sub: 'FP32, one per tensor', role: 'op' },
@@ -40,13 +40,13 @@ Four bits per weight is half of what [[fp8-training]] uses and a quarter of BF16
   ]}
 />
 
-A block holds 16 values <Cite id="nemotron-3-super-report" where="§2.2, Table 3" />; the scales let each block use E2M1's small range well instead of relying on one global scale. The Nemotron 3.5 report restates the format as E2M1 elements with per-block scales <Cite id="nemotron-3-5-report" where="§4" />.
+A block holds 16 values <Cite id="nemotron-3-super-report" where="§2.2, Table 3" />. With its own scale, each block can use E2M1's small range well, instead of depending on one scale for the whole tensor. The Nemotron 3.5 report restates the format as E2M1 elements with per-block scales <Cite id="nemotron-3-5-report" where="§4" />.
 
 ## What 4-bit buys
 
-Weights are the biggest single tensor group in a large model, and serving is usually bound by how fast they can be read from memory, so halving their bytes is the cheapest speedup available — this suggests the reported 2.43× throughput over BF16 for the quantized Nemotron 3.5 release <Cite id="nemotron-3-5-report" where="Abstract, §4" />.
+Weights are the largest group of tensors in a large model, and serving speed is usually limited by how fast they can be read from memory. So smaller weights make serving faster. This is likely a main reason for the 2.43× throughput over BF16 that the report gives for the quantized Nemotron 3.5 release <Cite id="nemotron-3-5-report" where="Abstract, §4" />.
 
-The scales cost a little of the saving: one FP8 scale per 16 values adds half a bit per element (derived: eight bits over sixteen values), which is why the report measures its NVFP4 KV cache at 4.5 bits per element rather than 4 <Cite id="nemotron-3-5-report" where="§4.5" />.
+The scales take back a little of the saving. One FP8 scale per 16 values adds half a bit per element (derived: eight bits over sixteen values), which is why the report measures its NVFP4 KV cache at 4.5 bits per element rather than 4 <Cite id="nemotron-3-5-report" where="§4.5" />.
 
 Across the whole mixed release checkpoint — experts in NVFP4, attention in FP8, embeddings in BF16 — the average lands at 4.82 bits per parameter <Cite id="nemotron-3-5-report" where="§4.1, Table 12" />.
 
@@ -68,7 +68,7 @@ Across the whole mixed release checkpoint — experts in NVFP4, attention in FP8
 
 ## What it costs
 
-4-bit floats have a narrow range; values outside it are rounded or clipped, so every quantized tensor carries error. Nemotron 3.5 recovers a median 99.62% of the BF16 accuracy across 36 benchmarks <Cite id="nemotron-3-5-report" where="Abstract, §4.1" /> — recovery, not equality — and the most sensitive parts never go to 4 bits <Cite id="nemotron-3-super-report" where="§2.2, Table 3" />.
+4-bit floats have a narrow range and few steps. Values are rounded or clipped to fit, so every quantized tensor has some error. Nemotron 3.5 recovers a median 99.62% of the BF16 accuracy across 36 benchmarks <Cite id="nemotron-3-5-report" where="Abstract, §4.1" /> , which is close to BF16 but not equal. The most sensitive parts are never stored in 4 bits <Cite id="nemotron-3-super-report" where="§2.2, Table 3" />.
 
 <Spec
   title="What stays in higher precision"

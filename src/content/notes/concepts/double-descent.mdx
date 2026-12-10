@@ -9,7 +9,7 @@ contrasts_with: []
 related: []
 sources: [belkin-double-descent-paper, deep-double-descent-paper, optimal-regularization-dd-paper, ridgeless-least-squares-paper, rethinking-bias-variance-paper]
 status: draft
-updated: 2026-10-20
+updated: 2026-12-10
 ---
 
 The [[bias-variance-tradeoff]] predicts a U: as a model gets more flexible, test error first falls and then rises, so the best model sits in the middle. But modern networks have far more parameters than training points, fit their training data perfectly, and still predict well. Double descent is the curve that covers both cases <Cite id="belkin-double-descent-paper" />.
@@ -20,12 +20,12 @@ The [[bias-variance-tradeoff]] predicts a U: as a model gets more flexible, test
   title="A model with p features, fit to n = 20 points"
   models={['features']}
   start={{ features: 20 }}
-  caption="Start at p = 20, the peak. Each green fit passes through its 20 dots and swings wildly between them. Now drag right, past the dashed line: the fits still pass through every dot, but they calm down."
+  caption="Start at p = 20, the peak. Each green fit passes through its 20 dots and swings wildly between them. Now drag right, past the dashed line: the fits still pass through every dot, but they swing much less."
 />
 
-The model is a straight sum of $p$ fixed waves, slowest first: a constant, then $\cos(\pi x / L)$, $\sin(\pi x / L)$, $\cos(2\pi x / L)$ and so on, where $L$ is a little wider than the input range. Wave $k$ is scaled by $1/k$. Only the weights $w$ of the waves are learned, so this is a linear model on fixed features, like a two-layer network whose first layer is frozen. Here $n$ is the number of training points and $p$ the number of features, which we call the model's width.
+The model is a weighted sum of $p$ fixed waves, slowest first: a constant, then $\cos(\pi x / L)$, $\sin(\pi x / L)$, $\cos(2\pi x / L)$ and so on, where $L$ is a little wider than the input range. Wave $k$ is scaled by $1/k$. Only the weights $w$ of the waves are learned, so this is a linear model on fixed features, like a two-layer network whose first layer is frozen. Here $n$ is the number of training points and $p$ the number of features, which we call the model's width.
 
-Read the right panel from left to right. With few features the curve is the familiar U from the [[bias-variance-tradeoff]]. Variance then shoots up to a peak exactly at $p = n$. Past the peak, every model fits the training data perfectly, because train error is zero, and yet test error falls again. That second fall is the second descent. Belkin et al. found the same shape with random Fourier features, fully connected networks, random forests and boosting <Cite id="belkin-double-descent-paper" where="Fig. 2, 4, 5; App. E" />.
+Read the right panel from left to right. With few features the curve is the familiar U from the [[bias-variance-tradeoff]]. Variance then rises sharply to a peak exactly at $p = n$. Past the peak, every model fits the training data perfectly, because train error is zero, and yet test error falls again. That second fall is the second descent. Belkin et al. found the same shape with random Fourier features, fully connected networks, random forests and boosting <Cite id="belkin-double-descent-paper" where="Fig. 2, 4, 5; App. E" />.
 
 ## Why the peak sits at p = n
 

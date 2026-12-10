@@ -32,8 +32,8 @@ export default {
   viewBox: [460, 268],
   beats: [
     { say: 'Plain MoE: each expert is a d × m weight block. The token is sent at width d to K = 2 of 8 experts.', state: { comp: 0, split: 0, up: 0 } },
-    { say: 'W↓ shrinks the token to ℓ = d/4 numbers. Each expert now reads ℓ, so its block and its traffic are 4× smaller.', state: { comp: 1, split: 0, up: 0 }, tween: 1400, ms: 4800 },
-    { say: 'LatentMoE spends the savings on 4× more experts and routes to 4× more: the same budget, far more combinations.', state: { comp: 1, split: 1, up: 0 }, tween: 1600, ms: 5000 },
+    { say: 'W↓ shrinks the token to ℓ = d/4 numbers, so each expert’s block and input are 4× smaller.', state: { comp: 1, split: 0, up: 0 }, tween: 1400, ms: 4800 },
+    { say: 'LatentMoE uses the savings for 4× more experts, 4× more active: same budget, far more combinations.', state: { comp: 1, split: 1, up: 0 }, tween: 1600, ms: 5000 },
     { say: 'The expert outputs are summed at width ℓ, W↑ maps them back to d once, and the shared expert adds its part.', state: { comp: 1, split: 1, up: 1 }, tween: 1300, ms: 4800 },
   ],
   draw({ comp, split, up }) {

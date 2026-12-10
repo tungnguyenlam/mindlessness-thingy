@@ -1,7 +1,7 @@
 ---
 title: "Inkling 2 Mini"
 kind: system
-summary: "Thinking Machines Lab's 26.4B (3.4B active, 5.4B effective) multimodal MoE looped transformer. Its middle 12 layers run three times with cross-pass attention-residual messages and native NVFP4/MXFP8 weights."
+summary: "Thinking Machines Lab's 26.4B multimodal MoE (3.4B active, 5.4B effective). Its middle 12 layers run three times, each pass reading a message from the previous one."
 domains: [llm, moe, architecture]
 prerequisites: [looped-transformer, moe, nvfp4, kv-cache]
 builds_on: [looped-transformer]
@@ -12,11 +12,11 @@ status: draft
 updated: 2026-12-10
 ---
 
-Inkling 2 Mini is a 26.4B-parameter multimodal [[moe|Mixture-of-Experts]] [[looped-transformer]] designed to fit in ~20 GB for local devices while matching larger models on agentic coding <Cite id="inkling-2-mini-blog" where="Introduction" />. Its key additions are **cross-pass attention-residual messages** between loops, **per-visit KV caches**, and native [[nvfp4]]/MXFP8 training and deployment <Cite id="inkling-2-mini-blog" where="Architecture and training" />.
+Inkling 2 Mini is a multimodal [[moe|Mixture-of-Experts]] [[looped-transformer]] with 26.4B parameters. The goal is a model that fits in about 20 GB on a local device and still matches larger models on agentic coding <Cite id="inkling-2-mini-blog" where="Introduction" />. Three ideas support this. Each loop pass reads a **cross-pass message** from the one before (an attention residual). Every layer visit has its own **KV cache**. Training and deployment both use the low-precision formats [[nvfp4]] and MXFP8 <Cite id="inkling-2-mini-blog" where="Architecture and training" />.
 
 ## The whole model
 
-<ModelOverview model="inkling-2-mini" caption="The 24 stored layers, drawn from the config: attention and a routed MoE in every layer. The view draws each layer once, so its KV cache per token is a rough guide only: 20 of the 24 layers keep just a 1,024-token window, and the looped layers 6 to 17 keep one cache per pass (next section)." />
+<ModelOverview model="inkling-2-mini" caption="The 24 stored layers, drawn from the config, each with attention and a routed MoE. Each layer is drawn once, so treat its KV cache per token as a rough guide. 20 of the 24 layers keep only a 1,024-token window, and the looped layers 6 to 17 keep one cache per pass (see the next section)." />
 
 <ModelSpec model="inkling-2-mini" />
 
@@ -26,15 +26,15 @@ Inkling 2 Mini is a 26.4B-parameter multimodal [[moe|Mixture-of-Experts]] [[loop
   title="Two looped models from their data"
 />
 
-[[dory-1-0-4b]] loops a dense stack, so every stored parameter runs on every pass. Inkling loops an MoE stack, so it stores far more parameters than one token uses.
+[[dory-1-0-4b]] loops dense layers, so every parameter in the loop runs on every pass. Inkling loops MoE layers, so it stores many more parameters than one token uses.
 
 ## Cross-pass messages across four blocks
 
-The decoder has 24 physical layers arranged in four 6-layer blocks: a prelude (layers 0–5), two middle blocks (layers 6–17), and a final block (layers 18–23) <Cite id="inkling-2-mini-blog" where="Looping design" />. The middle 12 layers run three times, yielding 48 layer visits per token from 24 stored layers <Cite id="inkling-2-mini-card" where="§2 Architecture type" />.
+A loop needs a way to pass what one pass learned to the next. The decoder has 24 stored layers in four blocks of 6: a prelude (layers 0–5), two middle blocks (layers 6–17), and a final block (layers 18–23) <Cite id="inkling-2-mini-blog" where="Looping design" />. The middle 12 layers run three times, so each token visits 48 layers while only 24 are stored <Cite id="inkling-2-mini-card" where="§2 Architecture type" />.
 
 <ArchDiagram
   title="Inkling 2 Mini cross-pass loop"
-  caption="Every pass through the middle 12 layers starts from the prelude output. Passes 2 and 3 read a cross-pass message from the previous pass via learned rank-64 gates."
+  caption="Every pass through the middle 12 layers starts from the prelude output. Passes 2 and 3 also read a message from the previous pass through learned rank-64 gates."
   blocks={[
     { id: 'pre', label: 'Prelude block', sub: 'L_pre · once', role: 'weight', col: 0, row: 0 },
     { id: 'gate', label: 'Message gate', sub: 'attention residual', role: 'route', col: 1, row: 0 },
@@ -51,11 +51,13 @@ The decoder has 24 physical layers arranged in four 6-layer blocks: a prelude (l
   ]}
 />
 
-Rather than feeding pass $k$'s output blindly into pass $k+1$, every pass starts from the prelude output and reads a "message" from the previous pass's residual blocks via a learned gate <Cite id="inkling-2-mini-blog" where="Looping design" />. That gate starts closed during training so each pass initially behaves like a standard model, then opens gradually for stable optimization.
+Pass $k+1$ does not take the output of pass $k$ as its input. Instead, every pass starts from the prelude output. A learned gate controls how much it reads from a "message" made by the previous pass's residual blocks <Cite id="inkling-2-mini-blog" where="Looping design" />. The gate starts closed, so at first each pass behaves like a standard model. It opens gradually during training, which keeps training stable.
 
 ## Attention, MoE, and specifications
 
-Each 6-layer block mixes five sliding-window layers (1,024-token window) and one full-attention layer with 24 query heads and 8 KV heads <Cite id="inkling-2-mini-card" where="§2 Architecture type" />. Each visit routes tokens to 8 of 128 experts; each extra pass adds ~1.0B effective active parameters (3.4B unique active, 5.4B effective active), and all 48 visits keep their own KV and short-convolution state <Cite id="inkling-2-mini-card" where="§2 Parameters" />.
+To keep the cache small, most layers only look at recent tokens. Each block of 6 has five sliding-window layers (1,024 tokens) and one full-attention layer, with 24 query heads and 8 KV heads <Cite id="inkling-2-mini-card" where="§2 Architecture type" />.
+
+Each visit routes tokens to 8 of 128 experts. Each extra pass adds about 1.0B effective active parameters, so 3.4B unique active parameters act like 5.4B. All 48 visits keep their own KV and short-convolution state <Cite id="inkling-2-mini-card" where="§2 Parameters" />.
 
 <Spec
   title="Looping and precision facts the model data has no field for"

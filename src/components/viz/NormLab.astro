@@ -21,7 +21,7 @@ const { view, title, caption } = Astro.props;
 
 const SAYS: Record<View, string[]> = {
   steps: [
-    'Three tokens leave a layer. Each one is a list of numbers, and each list sits somewhere else.',
+    'Three tokens leave a layer. Each one is a list of numbers, and each list has its own average and spread.',
     'LayerNorm first finds μ, the mean of each token’s own numbers.',
     'Subtract μ: every token now centres on zero. The dashed curve is where it started.',
     'σ measures how far each token’s numbers spread.',

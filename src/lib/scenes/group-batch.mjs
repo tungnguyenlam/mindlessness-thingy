@@ -11,23 +11,23 @@ export default {
   viewBox: [460, 246],
   beats: [
     {
-      say: 'At N = 32 images per GPU, BatchNorm averages over a big batch: its batch μ and σ stay steady.',
+      say: 'At N = 32 images per GPU, the batch is big, so BatchNorm’s μ and σ stay steady.',
       state: { idx: 0, bnMu: 0.05, bnSpread: 1.02, evalMode: 0, focusGn: 0 },
     },
     {
-      say: 'Shrink the batch to N = 8: BatchNorm’s batch mean wobbles from step to step, and error ticks up.',
+      say: 'At N = 8, BatchNorm’s mean changes more from step to step, and error rises a little.',
       state: { idx: 2, bnMu: 0.45, bnSpread: 1.24, evalMode: 0, focusGn: 0 },
     },
     {
-      say: 'At N = 2 (typical in detection and segmentation), noisy batch stats push BatchNorm error to 34.7%.',
+      say: 'At N = 2, common in detection and segmentation, noisy statistics raise BatchNorm’s error to 34.7%.',
       state: { idx: 4, bnMu: -1.15, bnSpread: 1.68, evalMode: 0, focusGn: 0 },
     },
     {
-      say: 'At eval, BatchNorm swaps batch stats for running averages, creating a train–eval mismatch.',
+      say: 'At eval, BatchNorm uses running averages instead, so it behaves differently from training.',
       state: { idx: 4, bnMu: -1.15, bnSpread: 1.68, evalMode: 1, focusGn: 0 },
     },
     {
-      say: 'GroupNorm pools inside one image only: train and eval are identical, and error stays flat at 24.1%.',
+      say: 'GroupNorm uses one image only, so train and eval match. Its error stays near 24.1%.',
       state: { idx: 4, bnMu: -1.15, bnSpread: 1.68, evalMode: 1, focusGn: 1 },
     },
   ],

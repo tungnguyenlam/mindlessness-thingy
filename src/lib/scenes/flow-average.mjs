@@ -27,10 +27,10 @@ export default {
   },
   beats: [
     { say: 'One training pair: a noise point x0 and a data point x1, joined by a straight line.', state: { k: 1, t: 0, avg: 0, res: 0 }, from: { k: 1, t: 0, avg: 0, res: 0 }, tween: 300 },
-    { say: 'Wherever x_t sits on that line, the target velocity is the same arrow, x1 − x0.', state: { k: 1, t: 0.75, avg: 0, res: 0 }, tween: 2400, linear: true, ms: 4000 },
+    { say: 'At every point x_t on that line, the target velocity is the same arrow, x1 − x0.', state: { k: 1, t: 0.75, avg: 0, res: 0 }, tween: 2400, linear: true, ms: 4000 },
     { say: 'Other pairs pass through the very same point at the same t, each with its own target arrow.', state: { k: 6, t: 0.5, avg: 0, res: 0 }, tween: 1600, ms: 4200 },
     { say: 'The network sees only x_t and t, not the pair. The answer with the least squared error is their average.', state: { k: 6, t: 0.5, avg: 1, res: 1 }, ms: 4600 },
-    { say: 'That average, learned at every point, is the field that carries noise to data.', state: { k: 6, t: 0.5, avg: 1, res: 0 }, ms: 4000 },
+    { say: 'Learned at every point, this average is the velocity field that moves noise to data.', state: { k: 6, t: 0.5, avg: 1, res: 0 }, ms: 4000 },
   ],
   draw({ k, t, avg, res }, { noise = [], data = [] }) {
     let out = '';

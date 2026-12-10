@@ -4,19 +4,19 @@ export default {
   viewBox: [460, 250],
   beats: [
     {
-      say: 'The encoder outputs a 4×4 grid of 16 patch vectors (width d), costing 16×16 attention pairs.',
+      say: 'The encoder outputs 16 patch vectors of width d, which means 16×16 attention pairs.',
       state: { merge: 0, proj: 0, attn: 0, hot: 'grid' },
     },
     {
-      say: 'Pixel shuffle groups every 2×2 patches and stacks them along width (4d) with no learned weights.',
+      say: 'Pixel shuffle joins each 2×2 group into one token of width 4d. It learns no weights.',
       state: { merge: 1, proj: 0, attn: 0, hot: 'shuffle' },
     },
     {
-      say: 'A small learned MLP projector maps each concatenated 4d token into language-model width d_L.',
+      say: 'A small learned MLP then maps each 4d token to the language model’s width d_L.',
       state: { merge: 1, proj: 1, attn: 0, hot: 'mlp' },
     },
     {
-      say: 'Reducing tokens by n_merge cuts quadratic self-attention pairs by n_merge² (4× tokens → 16× fewer pairs).',
+      say: 'Attention pairs grow with tokens squared, so 4× fewer tokens means 16× fewer pairs.',
       state: { merge: 1, proj: 1, attn: 1, hot: 'save' },
     },
   ],

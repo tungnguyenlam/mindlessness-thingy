@@ -1,7 +1,7 @@
 ---
 title: "Adaptive layer norm (AdaLN)"
 kind: concept
-summary: "Conditions a transformer by mapping a vector, such as the noise level, a class or a quality score, to the scale and shift applied after each normalization, so the condition modulates every block."
+summary: "Conditions a transformer on a vector, such as a noise level or class label, by computing from it the scale and shift applied after each normalization in every block."
 domains: [generative]
 prerequisites: [transformer-block]
 builds_on: [layer-norm]
@@ -9,24 +9,24 @@ contrasts_with: []
 related: []
 sources: [dit-paper]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
-A [[transformer-block]] applies the same function to every token, so a single conditioning vector — a noise level, a class label, a quality score — has nowhere natural to enter. Appending it as an extra token works, but it changes the sequence itself. Adaptive layer norm (adaLN) takes a different route: a small MLP maps the condition to the scale and shift that follow each normalization, so the condition reaches every sublayer of every block <Cite id="dit-paper" where="§3.2" />.
+Some models need one extra input for the whole sequence, such as a noise level, a class label or a quality score. This input is called the condition. A [[transformer-block]] has no natural place for it. Adding it as an extra token works, but it changes the sequence itself. Adaptive layer norm (adaLN) instead uses a small MLP to turn the condition into the scale and shift that follow each normalization. The condition then reaches every sublayer of every block <Cite id="dit-paper" where="§3.2" />.
 
 <Scene
   name="adaln-modulate"
-  title="One condition vector modulates every token in lockstep"
-  caption="Toy 5-feature vectors across T = 3 tokens. One MLP maps condition c to shared γ, β, and gate α applied identically to every token; at zero init, α = 0 leaves the block as the identity."
+  title="One condition vector modulates every token in the same way"
+  caption="Toy vectors with 5 features and T = 3 tokens. One MLP turns the condition c into γ, β and a gate α, and every token gets the same three. While α = 0, the block returns its input unchanged."
 />
 
 ## How it works
 
-Plain [[layer-norm|layer norm]] computes statistics per token and then scales and shifts with two learned constants. adaLN keeps the normalization and makes those two vectors functions of the condition $c$, of width $d_c$; they carry the hidden width $d$.
+Plain [[layer-norm|layer norm]] normalizes each token, then applies a learned scale and shift that never change after training. adaLN keeps the normalization but computes the scale and shift from the condition $c$. The condition is a vector of width $d_c$. The scale and shift are each of the hidden width $d$.
 
 <ArchDiagram
   title="The condition becomes the scale and shift after every normalization"
-  caption="The condition never joins the token sequence. It only produces the two vectors that follow Norm, so the block runs the same weights on the same tokens but normalizes them to the condition."
+  caption="Follow the condition c: it never joins the tokens. It only produces the scale γ and shift β that are applied after Norm."
   blocks={[
     { id: 'cond', label: 'Condition c', sub: 'd_c', role: 'activation' },
     { id: 'mlp', label: 'Modulation MLP', sub: 'd_c → 2d', role: 'weight' },
@@ -48,34 +48,34 @@ $$
 \mathrm{adaLN}(h, c) = \gamma(c) \odot \mathrm{Norm}(h) + \beta(c)
 $$
 
-$\gamma(c)$ decides how much of the normalized signal passes on, $\beta(c)$ adds the offset. Both come from one small MLP applied to the condition alone, so the modulation is the same for every token in the block: the condition changes what the block computes, not the tokens it sees <Cite id="dit-paper" where="§3.2" />.
+The scale $\gamma(c)$ decides how strongly each feature passes on, and the shift $\beta(c)$ moves it up or down. Both come from one small MLP that reads only the condition. So every token in the block is modulated in the same way. The condition changes what the block computes, not which tokens it sees <Cite id="dit-paper" where="§3.2" />.
 
-Nothing is inserted into or removed from the sequence, the last norm before the head is conditioned too <Cite id="dit-paper" where="§3.2" />, and the condition can be swapped at inference time without touching the weights. [[dit]] uses this to feed the noise level and class label to all of its blocks.
+The last norm before the output head is conditioned too <Cite id="dit-paper" where="§3.2" />. At inference, you can change the condition without touching the weights. [[dit]] uses adaLN to give the noise level and class label to all of its blocks.
 
 ## AdaLN-Zero
 
-DiT's preferred block goes one step further <Cite id="dit-paper" where="§3.2" />. Next to $\gamma$ and $\beta$ it also regresses a per-dimension gate $\alpha(c)$, applied right before each residual addition, and the modulation MLP is initialised to output zeros. Every gate therefore starts at zero and the block starts as the identity: at the beginning of training the network adds a residual to its own input instead of first having to unlearn a random transformation.
+An untrained block transforms its input randomly, and training first has to undo that. DiT's preferred block avoids this <Cite id="dit-paper" where="§3.2" />. Besides $\gamma$ and $\beta$, the MLP also outputs a gate $\alpha(c)$, one number per feature, which multiplies each sublayer's output right before the residual addition. The MLP is initialised to output zeros. So every gate starts at zero, and each block starts by passing its input through unchanged.
 
 <Stepper title="One block with adaLN-Zero">
-  <Step title="Regulate from the condition">
-    The timestep and class label are embedded, summed, and pushed through the block's modulation MLP, which returns three vectors of the hidden width: $\gamma$, $\beta$ and the gate $\alpha$.
+  <Step title="Compute the three vectors from the condition">
+    The timestep and class label are each turned into a vector, and the two are added. The block's modulation MLP reads the sum and returns three vectors of the hidden width: $\gamma$, $\beta$ and the gate $\alpha$.
   </Step>
   <Step title="Normalize and modulate">
-    Norm runs over the tokens as usual; its output is scaled by $\gamma(c)$ and shifted by $\beta(c)$ before the sublayer sees it.
+    Norm runs over the tokens as usual. Its output is scaled by $\gamma(c)$ and shifted by $\beta(c)$ before the sublayer reads it.
   </Step>
   <Step title="Gate the residual">
     Attention or the feed-forward network runs, its output is multiplied by $\alpha(c)$, and the result is added to the residual stream. With $\alpha = 0$ at initialisation the block passes its input straight through.
   </Step>
 </Stepper>
 
-Initialisation is what separates it from plain adaLN: the paper reports adaLN-Zero clearly ahead of vanilla adaLN, cross-attention and in-context conditioning, while adding negligible compute <Cite id="dit-paper" where="§5, Fig. 5" />.
+This version is called adaLN-Zero. The paper reports that it clearly beats plain adaLN, cross-attention and in-context conditioning (passing the condition as extra tokens), while adding almost no compute <Cite id="dit-paper" where="§5, Fig. 5" />.
 
 ## What it costs
 
-The modulation is one small MLP per block, and of DiT's conditioning designs adaLN adds the least compute <Cite id="dit-paper" where="§3.2" />. Attention still sees exactly $T$ tokens, so sequence length and attention cost are unchanged.
+The cost is one small MLP per block. Of the conditioning designs DiT compares, adaLN adds the least compute <Cite id="dit-paper" where="§3.2" />. Attention still sees exactly $T$ tokens, so the sequence length and attention cost do not change.
 
-The limit is the same feature read backwards: one modulation vector serves the whole block, so every token is conditioned identically <Cite id="dit-paper" where="§3.2" />. Anything that must vary per token — an image, a scene, an observation — has to arrive by another route, such as cross-attention.
+The limit comes from the same design. One set of vectors serves the whole block, so every token is conditioned identically <Cite id="dit-paper" where="§3.2" />. Information that must differ between tokens, such as an image or an observation, needs another path, such as cross-attention.
 
 <Callout type="pitfall">
-adaLN does not inject content. It changes how a block reads the tokens it already has; the condition itself never becomes something the model can attend to. Keep it for scalar or per-sequence conditions, and reach for cross-attention when the condition is itself a sequence.
+adaLN does not add content. It changes how a block processes the tokens it already has, and the model can never attend to the condition itself. Use adaLN for conditions that are one value or one vector per sequence. Use cross-attention when the condition is itself a sequence.
 </Callout>
