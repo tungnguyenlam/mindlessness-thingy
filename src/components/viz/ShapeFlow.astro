@@ -8,6 +8,7 @@
 //   ]} />
 import { getEntry } from 'astro:content';
 import { noteUrl } from '../../lib/url';
+import Sym from '../diagram/ScriptHtml.astro';
 
 type Role = 'activation' | 'weight' | 'cache' | 'route' | 'op';
 interface Step {
@@ -41,24 +42,24 @@ const view = steps.map((s, i) => {
     {
       view.map((s) => (
         <li>
-          {s.op && <span class="op">{s.op}</span>}
+          {s.op && <span class="op"><Sym text={s.op} /></span>}
           <div class:list={['step', `role-${s.role ?? 'activation'}`]}>
-            <span class="label">{s.link ? <a href={noteUrl(s.link)} data-slug={s.link}>{s.label}</a> : s.label}</span>
+            <span class="label">{s.link ? <a href={noteUrl(s.link)} data-slug={s.link}><Sym text={s.label} /></a> : <Sym text={s.label} />}</span>
             <span class="shape" aria-label={`shape ${s.shape.join(' by ')}`}>
               {s.dims.map((x, k) => (
                 <>
                   {k > 0 && <span class="x">×</span>}
-                  <span class:list={['dim', { changed: x.changed }]}>{x.d}</span>
+                  <span class:list={['dim', { changed: x.changed }]}><Sym text={x.d} /></span>
                 </>
               ))}
             </span>
-            {s.note && <span class="note">{s.note}</span>}
+            {s.note && <span class="note"><Sym text={s.note} /></span>}
           </div>
         </li>
       ))
     }
   </ol>
-  {caption && <figcaption>{caption}</figcaption>}
+  {caption && <figcaption><Sym text={caption} /></figcaption>}
 </figure>
 
 <style>

@@ -1,0 +1,56 @@
+---
+// HTML text with real sub- and superscripts, for symbol lists beside the diagrams ("d_h^R").
+// A sub and a sup in a row are stacked, as in typeset math. Parsing lives in
+// src/lib/diagram/scripts.mjs, shared with the SVG diagrams.
+// restorable: none, static markup.
+import { scriptRuns } from '../../lib/diagram/scripts.mjs';
+
+interface Props {
+  text?: string;
+}
+const runs = scriptRuns(Astro.props.text ?? '');
+// Group a sub and a sup that follow each other into one stacked pair.
+const items: ({ t: string; k: string } | { pair: { sup: string; sub: string } })[] = [];
+for (let i = 0; i < runs.length; i++) {
+  const a = runs[i];
+  const b = runs[i + 1];
+  if (a.k !== 'base' && b && b.k !== 'base' && b.k !== a.k) {
+    items.push({ pair: { sup: a.k === 'sup' ? a.t : b.t, sub: a.k === 'sub' ? a.t : b.t } });
+    i++;
+  } else items.push(a);
+}
+---
+
+{
+  items.map((x) =>
+    'pair' in x ? (
+      <span class="stack"><sup>{x.pair.sup}</sup><sub>{x.pair.sub}</sub></span>
+    ) : x.k === 'sub' ? (
+      <sub>{x.t}</sub>
+    ) : x.k === 'sup' ? (
+      <sup>{x.t}</sup>
+    ) : (
+      x.t
+    ),
+  )
+}
+
+<style>
+  sub,
+  sup {
+    font-size: 0.72em;
+    line-height: 0;
+  }
+  .stack {
+    display: inline-flex;
+    flex-direction: column;
+    vertical-align: 0.32em;
+    line-height: 1;
+  }
+  .stack sub,
+  .stack sup {
+    position: static;
+    vertical-align: baseline;
+    line-height: 1.05;
+  }
+</style>

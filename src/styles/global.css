@@ -539,3 +539,19 @@ svg .place-here text {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Wide content that scrolls inside its figure (a diagram, a layer strip, a table on a phone):
+   a soft shadow appears at an edge only while there is more to see past it. The covers scroll
+   with the content and hide the shadows once an end is reached. Set --cue-bg to the container's
+   background; layer a pattern under it with --cue-under. */
+.scroll-cue {
+  --cue-bg: var(--paper-raised);
+  --cue-shadow: color-mix(in srgb, var(--ink) 28%, transparent);
+  background:
+    linear-gradient(to right, var(--cue-bg) 35%, transparent) left center / 2.2rem 100% no-repeat local,
+    linear-gradient(to left, var(--cue-bg) 35%, transparent) right center / 2.2rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--cue-shadow), transparent) left center / 1rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--cue-shadow), transparent) right center / 1rem 100% no-repeat scroll,
+    var(--cue-under, none),
+    var(--cue-bg);
+}

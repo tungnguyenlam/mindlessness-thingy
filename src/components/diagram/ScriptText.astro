@@ -1,0 +1,21 @@
+---
+// SVG text with real sub- and superscripts: "c^KV_t" draws c with KV raised and t lowered,
+// stacked as in typeset math. Used inside a <text> element of <ArchDiagram>; parsing and spacing
+// live in src/lib/diagram/scripts.mjs. `mono` for text set in the mono face (shapes, edges).
+// restorable: none, static markup.
+import { svgRuns } from '../../lib/diagram/scripts.mjs';
+
+interface Props {
+  text?: string;
+  mono?: boolean;
+}
+const runs = svgRuns(Astro.props.text ?? '', Astro.props.mono ? 'mono' : 'sans');
+---
+
+{runs.map((r) => (r.k === 'base' && !r.dy && !r.dx ? r.t : <tspan class:list={[r.k !== 'base' && 'sc']} dy={r.dy ?? undefined} dx={r.dx ?? undefined}>{r.t}</tspan>))}
+
+<style>
+  tspan.sc {
+    font-size: 0.78em;
+  }
+</style>
