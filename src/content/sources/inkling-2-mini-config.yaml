@@ -1,0 +1,8 @@
+title: Inkling-2-Mini config.json (Hugging Face)
+short: Inkling 2 Mini config
+authors: Thinking Machines Lab
+year: 2026
+url: https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/config.json
+type: config
+accessed: 2026-12-10
+notes: Decoder settings under text_config; looping under text_config.loop_config (core_start 6, core_end 18, num_passes 3, gate_rank 64); layers not in local_layer_ids (5, 11, 17, 23) use global attention.

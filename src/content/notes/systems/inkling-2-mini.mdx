@@ -7,12 +7,26 @@ prerequisites: [looped-transformer, moe, nvfp4, kv-cache]
 builds_on: [looped-transformer]
 contrasts_with: [dory-1-0-4b, glm-5-4]
 related: []
-sources: [inkling-2-mini-blog, inkling-2-mini-card]
+sources: [inkling-2-mini-blog, inkling-2-mini-card, inkling-2-mini-config]
 status: draft
-updated: 2026-11-23
+updated: 2026-12-10
 ---
 
 Inkling 2 Mini is a 26.4B-parameter multimodal [[moe|Mixture-of-Experts]] [[looped-transformer]] designed to fit in ~20 GB for local devices while matching larger models on agentic coding <Cite id="inkling-2-mini-blog" where="Introduction" />. Its key additions are **cross-pass attention-residual messages** between loops, **per-visit KV caches**, and native [[nvfp4]]/MXFP8 training and deployment <Cite id="inkling-2-mini-blog" where="Architecture and training" />.
+
+## The whole model
+
+<ModelOverview model="inkling-2-mini" caption="The 24 stored layers, drawn from the config: attention and a routed MoE in every layer. The view draws each layer once, so its KV cache per token is a rough guide only: 20 of the 24 layers keep just a 1,024-token window, and the looped layers 6 to 17 keep one cache per pass (next section)." />
+
+<ModelSpec model="inkling-2-mini" />
+
+<Compare
+  models={["dory-1-0-4b", "inkling-2-mini"]}
+  fields={["params_total", "params_active", "layers", "hidden_size", "heads", "kv_heads", "ffn", "routed_experts", "active_experts", "context_length"]}
+  title="Two looped models from their data"
+/>
+
+[[dory-1-0-4b]] loops a dense stack, so every stored parameter runs on every pass. Inkling loops an MoE stack, so it stores far more parameters than one token uses.
 
 ## Cross-pass messages across four blocks
 
@@ -44,14 +58,12 @@ Rather than feeding pass $k$'s output blindly into pass $k+1$, every pass starts
 Each 6-layer block mixes five sliding-window layers (1,024-token window) and one full-attention layer with 24 query heads and 8 KV heads <Cite id="inkling-2-mini-card" where="§2 Architecture type" />. Each visit routes tokens to 8 of 128 experts; each extra pass adds ~1.0B effective active parameters (3.4B unique active, 5.4B effective active), and all 48 visits keep their own KV and short-convolution state <Cite id="inkling-2-mini-card" where="§2 Parameters" />.
 
 <Spec
-  title="Inkling 2 Mini specifications"
+  title="Looping and precision facts the model data has no field for"
   rows={[
-    { label: 'Total parameters', value: '26.4B (~20 GB checkpoint)', source: 'inkling-2-mini-card', where: '§2, §3' },
-    { label: 'Active / effective active', value: '3.4B / 5.4B per token', source: 'inkling-2-mini-card', where: '§2 Parameters' },
+    { label: 'Memory footprint', value: '~20 GB', source: 'inkling-2-mini-blog', where: 'Introduction' },
+    { label: 'Looped layers', value: '6–17, three passes, gate rank 64', source: 'inkling-2-mini-config', where: 'text_config.loop_config' },
     { label: 'Physical → effective layers', value: '24 → 48 (middle 12 × 3)', source: 'inkling-2-mini-card', where: '§2 Architecture type' },
-    { label: 'Experts per layer', value: '8 active of 128 routed', source: 'inkling-2-mini-card', where: '§2 Architecture type' },
     { label: 'Attention heads (Q / KV)', value: '24 / 8 (5 SWA + 1 full per 6 layers)', source: 'inkling-2-mini-blog', where: 'Looping design' },
-    { label: 'Context length', value: '1M tokens', source: 'inkling-2-mini-card', where: '§2 Input modalities' },
     { label: 'Precision', value: 'NVFP4 (layers 0–19) + MXFP8 (20–23)', source: 'inkling-2-mini-blog', where: 'NVFP4 and low-bit quantization' },
   ]}
 />

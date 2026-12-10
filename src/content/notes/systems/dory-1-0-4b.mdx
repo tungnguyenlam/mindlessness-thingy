@@ -7,12 +7,20 @@ prerequisites: [looped-transformer, nvfp4, kv-cache]
 builds_on: [looped-transformer]
 contrasts_with: [inkling-2-mini, glm-5-4]
 related: []
-sources: [dory-1-0-4b-card]
+sources: [dory-1-0-4b-card, dory-1-0-4b-config, dory-1-0-4b-weights]
 status: draft
-updated: 2026-11-23
+updated: 2026-12-10
 ---
 
 Dory 1.0-4B is a 4B-parameter [[looped-transformer]] built on a normalized-GPT (nGPT) backbone with interleaved sliding-window attention and full attention <Cite id="dory-1-0-4b-card" where="Model Summary" />. Its two main ideas are **elastic inference depth** (1, 2, or 4 loops from a single checkpoint) and **last-loop KV caching** to keep context memory flat as loops increase <Cite id="dory-1-0-4b-card" where="Highlights" />.
+
+## The whole model
+
+<ModelOverview model="dory-1-0-4b" caption="The 36 stored blocks, drawn from the config and the weights. The view draws each block once, so its KV cache per token is a rough guide only: three of every four layers keep just a 1,024-token window, and in per-loop mode the middle 20 keep one cache per loop (next section)." />
+
+<ModelSpec model="dory-1-0-4b" />
+
+Two details show up only in the weights. Every attention layer has a gate projection on its output, and the feed-forward is gated (SwiGLU) <Cite id="dory-1-0-4b-weights" where="mixer.g_proj, gate_proj" />. Three of every four attention layers use a 1,024-token sliding window; the fourth reads the whole context <Cite id="dory-1-0-4b-config" where="layer_types, sliding_window" />.
 
 ## Elastic loop stack
 
@@ -44,14 +52,12 @@ NVIDIA recommends 2 loops as the default because most of the accuracy gain arriv
 Standard looping stores a separate [[kv-cache]] for every pass, multiplying context VRAM by $K$. Dory supports a `last_loop` mode where each recurrent attention layer overwrites its previous pass's keys and values in place, holding KV memory at the 1-loop size for any loop count with accuracy close to `per_loop` mode <Cite id="dory-1-0-4b-card" where="Reducing the KV Cache Memory Overhead" />.
 
 <Spec
-  title="Dory 1.0-4B specifications"
+  title="Looping and training facts the model data has no field for"
   rows={[
-    { label: 'Total parameters', value: '4B', source: 'dory-1-0-4b-card', where: 'Model Summary' },
     { label: 'Layer blocks (I / R / O)', value: '8 / 20 / 8 (36 physical)', source: 'dory-1-0-4b-card', where: 'Looped LM architecture' },
     { label: 'Effective layers (at K = 1, 2, 4)', value: '36 / 56 / 96', source: 'dory-1-0-4b-card', where: 'Looped LM architecture' },
     { label: 'Attention mix', value: 'Interleaved SWA + full attention', source: 'dory-1-0-4b-card', where: 'Model Summary' },
-    { label: 'Context length', value: '256K tokens', source: 'dory-1-0-4b-card', where: 'Model Summary' },
-    { label: 'Pretraining tokens', value: '6T (4.5T NVFP4 + BF16) + 300B ext.', source: 'dory-1-0-4b-card', where: 'Model Design' },
+    { label: 'Pretraining precision', value: 'NVFP4 for the first ~4.5T tokens, then BF16', source: 'dory-1-0-4b-card', where: 'Training' },
     { label: 'KV cache modes', value: 'per_loop or last_loop', source: 'dory-1-0-4b-card', where: 'Quick Start Guide' },
   ]}
 />
