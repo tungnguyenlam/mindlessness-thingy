@@ -7,7 +7,7 @@
 import { getEntry } from 'astro:content';
 import { modelData } from '../../lib/models/load';
 import { formatValue, FIELD } from '../../lib/models/fields.mjs';
-import { DERIVED, formatDerived } from '../../lib/models/data.mjs';
+import { DERIVED, formatDerived, parsePattern } from '../../lib/models/data.mjs';
 import { noteUrl } from '../../lib/url';
 import PatternStrip from '../models/PatternStrip.astro';
 
@@ -50,50 +50,49 @@ const STATS = [
     {
       items.map((it) => (
         <li class:list={{ stub: it.status === 'stub' }}>
-          {it.added.length > 0 && (
-            <p class="added">
-              adds{' '}
-              {it.added.map((a, i) => (
-                <>
-                  {i > 0 && ', '}
-                  <a href={noteUrl(a.slug)} data-slug={a.slug} class:list={{ stub: a.status === 'stub' }}>
-                    {a.title}
-                  </a>
-                </>
-              ))}
-            </p>
-          )}
+          <span class="dot" aria-hidden="true" />
           <div class="model">
-            <span class="dot" aria-hidden="true" />
             <a class="name" href={noteUrl(it.slug)} data-slug={it.slug}>
               {it.title}
             </a>
-            {it.model ? (
-              <span class="stats">
-                {STATS.map(([k, label]) => {
-                  const s = stat(it.model, k);
-                  return s && (
-                    <span class="stat" title={s.src}>
-                      <b>{s.text}</b> {label}
-                    </span>
-                  );
-                })}
-              </span>
-            ) : (
-              <span class="nodata">no model data yet</span>
-            )}
             {it.model?.values.layer_pattern && (
-              <span class="strip">
+              <span class="strip" title={`${parsePattern(it.model.values.layer_pattern.v).length} layers`}>
                 <PatternStrip pattern={it.model.values.layer_pattern.v} mini />
+                <small>{parsePattern(it.model.values.layer_pattern.v).length} layers</small>
               </span>
             )}
           </div>
+          {it.model ? (
+            <dl class="stats">
+              {STATS.map(([k, label]) => {
+                const s = stat(it.model, k);
+                return s && (
+                  <div class="stat" title={s.src}>
+                    <dt>{label}</dt>
+                    <dd>{s.text}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          ) : (
+            <span class="nodata">no model data yet</span>
+          )}
+          {it.added.length > 0 && (
+            <p class="added">
+              <span class="lead">New ideas</span>
+              {it.added.map((a) => (
+                <a href={noteUrl(a.slug)} data-slug={a.slug} class:list={['idea', { stub: a.status === 'stub' }]}>
+                  {a.title}
+                </a>
+              ))}
+            </p>
+          )}
         </li>
       ))
     }
   </ol>
   <figcaption>
-    {caption ?? `The models on this path, in reading order, and the ideas each one adds. Numbers come from model data (hover for the source).`}{' '}
+    {caption ?? `The models on this path, in reading order, and the ideas each one adds over the model before it. Numbers come from model data (hover for the source).`}{' '}
     <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/compare/?m=${items.filter((i) => i.model).map((i) => i.model.id).join(',')}`}>Compare them side by side</a>
   </figcaption>
 </figure>
@@ -105,30 +104,31 @@ const STATS = [
   ol {
     list-style: none;
     margin: 0;
-    padding: 0 0 0 0.9rem;
-    border-left: 2px solid var(--rule);
+    padding: 0;
   }
   li {
     position: relative;
-    padding: 0.2rem 0 1.1rem 1.1rem;
+    padding: 0 0 1.4rem 1.6rem;
   }
-  .added {
-    margin: 0 0 0.35rem;
-    font-size: var(--step--1);
-    color: var(--ink-soft);
+  /* The rail: a line from each model's node down to the next one. */
+  li::before {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 0.9rem;
+    bottom: -0.2rem;
+    border-left: 2px solid var(--rule);
   }
-  .added a.stub {
-    text-decoration-style: dashed;
+  li:last-child::before {
+    display: none;
   }
-  .model {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem 0.9rem;
+  li:last-child {
+    padding-bottom: 0.6rem;
   }
   .dot {
     position: absolute;
-    left: calc(-0.9rem - 7px);
+    left: 0;
+    top: 0.42rem;
     width: 12px;
     height: 12px;
     background: var(--paper-raised);
@@ -139,23 +139,79 @@ const STATS = [
     border-style: dashed;
     border-color: var(--ink-faint);
   }
+  .model {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.2rem 1rem;
+  }
   .name {
     font-weight: 600;
+    font-size: var(--step-0);
     color: var(--ink);
+  }
+  .strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .strip small {
+    font-size: 0.72rem;
+    color: var(--ink-soft);
+    white-space: nowrap;
   }
   .stats {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.2rem 0.8rem;
-    font-size: var(--step--1);
+    gap: 0.25rem 1.4rem;
+    margin: 0.3rem 0 0;
+  }
+  .stat {
+    display: grid;
+  }
+  .stat dt {
+    order: 2;
+    font-size: 0.72rem;
     color: var(--ink-soft);
   }
-  .stat b {
+  .stat dd {
+    margin: 0;
     font-family: var(--font-mono);
+    font-size: var(--step--1);
     font-weight: 500;
     color: var(--ink);
   }
+  .added {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 0.35rem;
+    margin: 0.5rem 0 0;
+    font-size: var(--step--1);
+  }
+  .lead {
+    color: var(--ink-soft);
+    margin-right: 0.2rem;
+  }
+  .idea {
+    padding: 0.05rem 0.5rem;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    background: var(--paper-raised);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .idea:hover {
+    border-color: var(--ink-soft);
+  }
+  .idea.stub {
+    border-style: dashed;
+    color: var(--ink-soft);
+  }
   .nodata {
+    display: block;
+    margin-top: 0.2rem;
     font-size: 0.75rem;
     color: var(--ink-faint);
   }
