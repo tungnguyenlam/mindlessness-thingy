@@ -1,58 +1,119 @@
 ---
 title: "MANO hand model"
 kind: concept
-summary: "A parametric 3D hand model that turns a small set of pose and shape parameters into a hand mesh. It is the usual output format of hand-pose estimators."
+summary: "A 3D hand model that turns 48 pose numbers and 10 shape numbers into a hand mesh. It is the usual output format of hand-pose estimators. Includes a hand you can control."
 domains: [vision, hands]
 prerequisites: []
 builds_on: []
 contrasts_with: []
 related: []
-sources: [mano-paper]
+sources: [mano-paper, hamer-paper, smplx-repo]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
-Hand-pose estimators rarely output a triangle mesh directly. They output a small vector of numbers, and a fixed model turns that vector into a mesh — the way [[stablehand]] predicts a hand's parameters rather than its geometry. MANO is that model: pose and shape parameters in, a posed hand mesh out <Cite id="mano-paper" where="§3" />.
+A hand has a surface with hundreds of points, but its motion is mostly a few joints turning. MANO uses that: you give it a short list of numbers, and it returns the whole 3D hand <Cite id="mano-paper" where="§3" />. Hand estimators such as the one inside [[stablehand]] predict those numbers instead of the surface. Try it: **bend the fingers** and watch the numbers.
 
-<Scene
-  name="mano-skinning"
-  title="From shape β and pose θ to a skinned hand mesh"
-  caption="Toy 2D finger cross-section showing MANO's forward equation: shape offsets B_S(β) rescale the template T̄ and shift regressed joints J(β), pose offsets B_P(θ) pre-bulge vertices around the knuckles, and linear blend skinning W rotates by θ without pinching."
+<HandLab
+  view="control"
+  title="Pose the hand, read its numbers"
+  caption="A toy hand built for this page. It has MANO's inputs and joint order, but not MANO's mesh, shape space or axis conventions (the real model needs a licence), so numbers from a real estimator give a different pose here."
 />
 
-## How it works
+## The format
 
-MANO follows the SMPL recipe <Cite id="mano-paper" where="§3, Eqs. 1–2" />. A template mesh is displaced by two learned sets of vertex offsets — shape blend shapes $B_S(\beta)$, which vary identity, and pose blend shapes $B_P(\theta)$, which correct what plain skinning gets wrong — then posed and skinned:
-
-$$
-M(\beta, \theta) = W\Big(\bar{T} + B_S(\beta) + B_P(\theta),\; J(\beta),\; \theta, \mathcal{W}\Big)
-$$
-
-$\bar{T}$ is the template, $J(\beta)$ the joint locations, which a sparse linear regressor predicts from the vertices, and $\mathcal{W}$ the skinning weights. Rotations are axis-angle, one triple per joint <Cite id="mano-paper" where="§3.3" />. The pose blend shapes matter: linear blend skinning collapses at the knuckles, and the learned corrections restore the bulge of bent fingers <Cite id="mano-paper" where="§3, Fig. 9; §5.1" />.
-
-## The parameter set
-
-Everything a downstream system regresses lives in $\beta$ and $\theta$. The paper states some counts and leaves others unstated; the ones worth quoting are below.
+The input is two vectors. The **pose** $\theta$ says how each joint is turned. The **shape** $\beta$ says whose hand it is: bigger, thinner, longer fingers. The output is a mesh and a set of joint positions.
 
 <Spec
-  title="What the paper states about MANO"
+  title="What goes in and what comes out"
   rows={[
-    { label: 'Joints', value: '15 finger joints plus the global orientation', source: 'mano-paper', where: '§3.3' },
-    { label: 'Finger pose numbers', value: '45 = 3 × 15 axis-angle (derived)', source: 'mano-paper', where: '§3.3' },
-    { label: 'Training data', value: '2018 scans from 31 subjects; 1554 kept', source: 'mano-paper', where: '§3.1, §3.3' },
-    { label: 'Pose space compactness', value: '6 components capture 81% of the variance', source: 'mano-paper', where: '§5.1, Fig. 12' },
-    { label: 'Full-pose fit error', value: '0.93 mm scan-to-mesh', source: 'mano-paper', where: '§5.1, Fig. 13' },
+    { label: 'Pose θ', value: '48 numbers = 16 rotations × 3', source: 'hamer-paper', where: '§3.1' },
+    { label: 'θ, wrist part', value: '3 (global orientation)', source: 'mano-paper', where: '§3.3' },
+    { label: 'θ, finger part', value: '45 (15 joints)', source: 'mano-paper', where: '§3.3' },
+    { label: 'Shape β', value: '10 numbers', source: 'hamer-paper', where: '§3.1' },
+    { label: 'Mesh', value: '778 vertices', source: 'hamer-paper', where: '§3.1' },
+    { label: 'Keypoints', value: '21: 16 joints + 5 fingertips', source: 'hamer-paper', where: '§3.1' },
+    { label: 'Joint order', value: 'index, middle, little, ring, thumb', source: 'smplx-repo', where: 'joint_names.py' },
   ]}
 />
 
-Downstream systems regress the two vectors themselves. The pose vector $\theta$ holds three axis-angle numbers per joint — 45 in total for the 15 finger joints, plus the global orientation — while $\beta$ holds the shape coefficients <Cite id="mano-paper" where="§3.3" />. The paper never states how many shape coefficients the released model keeps or how many vertices the template has; both are left unverified here.
+<Scene name="mano-axis-angle" title="Axis-angle, relative to the bone before" />
+
+Each rotation is **axis-angle**: three numbers that form one arrow. The direction of the arrow is the axis the bone turns around, and its length is the angle in radians. In the first hand it is the dashed arrow.
+
+A joint's rotation is relative to the bone before it. So turning one knuckle moves everything further out along that finger, which is why a few numbers can describe a whole fist.
+
+## From numbers to mesh
+
+MANO starts from one template hand and changes it in three steps <Cite id="mano-paper" where="§3, Eqs. 1–2" />. Press each stage.
+
+<HandLab
+  view="pipeline"
+  title="The forward pass, one term at a time"
+  caption="Drag to turn the hand. The offsets here are hand-made to show what each term does; MANO learns them from 3D scans."
+/>
+
+$$
+M(\beta, \theta) = W\Big(\bar{T} + B_S(\beta) + B_P(\theta),\; J(\beta),\; \theta,\; \mathcal{W}\Big)
+$$
+
+- $\bar{T}$: the template mesh.
+- $B_S(\beta)$ and $B_P(\theta)$: the shape offsets and the pose corrections.
+- $J(\beta)$: the joint positions. They depend on shape, because a longer finger has its knuckles further out.
+- $W$: **linear blend skinning**. Each vertex moves with a weighted average of nearby bones.
+- $\mathcal{W}$: those weights, shown by "Skin weights" in the first hand.
+
+<Scene name="mano-skinning" title="Why a bent knuckle needs a correction" />
+
+<Words>
+
+Plain skinning is cheap, but averaging two rotations pulls vertices towards the joint, so a bent knuckle looks thinner than a real one. The pose corrections push those vertices back out before skinning <Cite id="mano-paper" where="§3, Fig. 9" />. They are linear in the entries of the joint rotation matrices, minus their values in the flat pose <Cite id="mano-paper" where="§3, Eq. 3" />. The shape offsets are a weighted sum of a few learned directions <Cite id="mano-paper" where="§3, Eq. 4" />.
+
+Every step is a sum or a matrix product, so a network can send gradients through the mesh back to $\theta$ and $\beta$.
+
+</Words>
+
+## Fewer numbers: grasp synergies
+
+Fingers rarely move alone: when you close your hand, many joints bend together. So the 45 finger numbers can be replaced by a few **principal components** (PCA), the directions in which real poses vary most. In MANO's data, 6 components hold 81% of that variation <Cite id="mano-paper" where="§5.1, Fig. 12" />.
+
+<HandLab
+  view="synergy"
+  title="Rebuild a pose from k numbers"
+  caption="The basis here is a PCA of made-up everyday grasps computed on this page, not MANO's. Try Vulcan, which is unlike those grasps."
+/>
+
+The trade is compactness for reach. A small $k$ gives a short vector that almost always looks like a plausible hand. It also cannot express a pose that is unlike the training grasps, however good the estimator is.
+
+## Using it in code
+
+With the `smplx` package and the model file from the MANO website, one call gives the mesh <Cite id="smplx-repo" where="body_models.py, class MANO" />:
+
+```python
+import torch, smplx
+
+hand = smplx.MANO("MANO_RIGHT.pkl", use_pca=False, flat_hand_mean=True)
+out = hand(
+    global_orient=torch.zeros(1, 3),   # wrist rotation
+    hand_pose=torch.zeros(1, 45),      # 15 finger joints × 3
+    betas=torch.zeros(1, 10),          # shape
+)
+out.vertices   # the mesh
+out.joints     # the 16 rotating joints, no fingertips
+```
+
+<Callout type="pitfall">
+The defaults are not the plain format. `smplx.MANO` defaults to `use_pca=True` with 6 components, so `hand_pose` means PCA coefficients, and to `flat_hand_mean=False`, which adds a mean pose to your input, so zeros are not a flat hand <Cite id="smplx-repo" where="body_models.py, class MANO" />. Check both before comparing numbers from two codebases.
+</Callout>
 
 ## Where it stops
 
-The pose space is linear and low-dimensional, which is the point and also the limit. The paper's own failure cases are poses that fall outside that space, and hands holding objects: contact and object interaction are not part of the model <Cite id="mano-paper" where="§5.2, Fig. 16" />. What comes out is a parametric mesh — parameters in, a posed surface and joints out.
+MANO describes a bare hand. Contact with objects is not part of the model <Cite id="mano-paper" where="§5.2, Fig. 16" />, and nothing in the 48 numbers stops two fingers from passing through each other. Systems that care about contact, such as [[flowhoi]], add it on top.
 
-The payoff is the reason it became standard output: a fixed, differentiable, animation-ready mesh with joints, from a few dozen numbers <Cite id="mano-paper" where="§6" />.
-
-<Callout type="pitfall">
-Predicting MANO parameters and predicting a mesh are not interchangeable tasks. A system trained to output $\theta$ can only produce meshes MANO can represent — a clenched fist around an object, or a pose outside the PCA space, will be flattened into the nearest expressible hand no matter how good the estimator is.
-</Callout>
+<Spec
+  title="How MANO was fitted"
+  rows={[
+    { label: 'Training data', value: '2,018 scans from 31 subjects; 1,554 kept', source: 'mano-paper', where: '§3.1, §3.3' },
+    { label: 'Full-pose fit error', value: '0.93 mm scan-to-mesh', source: 'mano-paper', where: '§5.1, Fig. 13' },
+  ]}
+/>

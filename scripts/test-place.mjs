@@ -193,6 +193,27 @@ async function scenario(mode) {
     })()`);
     check('kernel-svm lab restores preset and kernel', ksvmBack.preset === 'true' && ksvmBack.kernel === 'true', `${ksvmBack.preset}/${ksvmBack.kernel}`);
 
+    // ---- 1g. <HandLab> keeps the pose and the view the reader set ----
+    await goto('/notes/mano/');
+    await evaluate(`(async () => {
+      const lab = document.querySelector('x-handlab[data-view="control"]');
+      await lab.whenReady();
+      lab.querySelector('[data-gesture="point"]').click();
+      lab.querySelector('[data-look="weights"]').click();
+      const a = [...document.querySelectorAll('.prose a.wikilink')].find((l) => l.checkVisibility());
+      a.setAttribute('data-test-hand', '');
+    })()`);
+    await wait(900);
+    await click('[data-test-hand]', { navigates: true });
+    await click('.trail-back');
+    await backAt('/notes/mano/');
+    const handBack = await evaluate(`(async () => {
+      const lab = document.querySelector('x-handlab[data-view="control"]');
+      await lab.whenReady();
+      return { look: lab.look, middle: lab.theta[15] };
+    })()`);
+    check('hand lab restores the look and the pose', handBack.look === 'weights' && handBack.middle > 1, `${handBack.look}/${handBack.middle}`);
+
     await goto('/notes/mla/');
 
     // ---- 2. Two hops deep (prose, then side panel), unwind with the B key ----
