@@ -1,135 +1,88 @@
-import { arrow, bars, box, circle, lerp, line, path, rect, text } from './kit.mjs';
+// LatentMoE as weight blocks. Each routed expert is drawn as its weight matrix: height = the width it
+// reads (d), width = its hidden size m. W↓ maps the token to ℓ = d/α numbers, so every expert shrinks
+// to ℓ × m and a quarter of each column is used; LatentMoE fills the freed room with α× more experts
+// and routes to α× more of them. Meters show numbers sent per token and expert weights read, which
+// return to the plain budget while the number of expert combinations explodes. Toy sizes: d = 8, α = 4,
+// N = 8 experts with K = 2 active.
+import { text, rect, line, group, clamp, lerp, cells, meter, pill, arrow } from './kit.mjs';
 
-const X_BARS = [0.9, -0.5, 1.1, 0.4, -0.8, 0.7, -0.3, 1.0];
-const Z_BARS = [1.0, -0.7];
-const Y_BARS = [0.8, -0.3, 1.2, 0.5, -0.6, 0.9, -0.4, 0.9];
+const D = 8;
+const A = 4;
+const L = D / A;
+const N = 8;
+const K = 2;
+const U = 12; // px per number of width
+const X_VEC = [0.9, -0.5, 1.1, 0.4, -0.8, 0.7, -0.3, 1.0];
+const Z_VEC = [1.3, -0.6];
+const Y_VEC = [1.1, -0.2, 0.9, 0.6, -0.5, 1.0, -0.6, 0.8];
+const PLAIN_ON = [2, 5]; // active coarse experts (columns)
+const FINE_ON = ['0,1', '1,2', '3,0', '2,4', '0,5', '3,5', '1,6', '2,7']; // row,column of the 8 active
+const GX = 160; // expert grid
+const GY = 30;
+const CW = 32; // expert column width (hidden size m)
+const CG = 4;
+
+function choose(n, k) {
+  let r = 1;
+  for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
+  return Math.round(r);
+}
 
 export default {
-  viewBox: [460, 250],
+  viewBox: [460, 268],
   beats: [
-    {
-      say: 'In plain MoE, every routed expert loads d×m weights and all-to-all ships full d-vectors.',
-      state: { comp: 0, split: 0, up: 0, hot: 'plain' },
-    },
-    {
-      say: 'W↓ shrinks each token to latent width ℓ = d/4, cutting traffic and expert loads 4×.',
-      state: { comp: 1, split: 0, up: 0.3, hot: 'down' },
-    },
-    {
-      say: 'LatentMoE spends that 4× budget on 4× more finer experts (N′ = 4N, K′ = 4K).',
-      state: { comp: 1, split: 1, up: 0.5, hot: 'experts' },
-    },
-    {
-      say: 'W↑ runs once after summing the expert outputs, then adds Shared(x) at full width d.',
-      state: { comp: 1, split: 1, up: 1, hot: 'up' },
-    },
+    { say: 'Plain MoE: each expert is a d × m weight block. The token is sent at width d to K = 2 of 8 experts.', state: { comp: 0, split: 0, up: 0 } },
+    { say: 'W↓ shrinks the token to ℓ = d/4 numbers. Each expert now reads ℓ, so its block and its traffic are 4× smaller.', state: { comp: 1, split: 0, up: 0 }, tween: 1400, ms: 4800 },
+    { say: 'LatentMoE spends the savings on 4× more experts and routes to 4× more: the same budget, far more combinations.', state: { comp: 1, split: 1, up: 0 }, tween: 1600, ms: 5000 },
+    { say: 'The expert outputs are summed at width ℓ, W↑ maps them back to d once, and the shared expert adds its part.', state: { comp: 1, split: 1, up: 1 }, tween: 1300, ms: 4800 },
   ],
-  draw({ comp, split, up, hot }) {
-    const out = [];
+  draw({ comp, split, up }) {
+    let o = '';
+    // Token x at width d, then z at width ℓ.
+    o += text(14, 20, 'token x, d', 'ts tb');
+    o += cells(14, 28, X_VEC, { cell: U - 1, gap: 1, vertical: true, numbers: false });
+    o += group(pill(36, 56, 'W↓  d → ℓ', 'wt', { h: 20, size: 10.5, tcls: 'ts' }) + text(110, 20, 'z, ℓ', 'ts tb') + cells(112, 28, Z_VEC, { cell: U - 1, gap: 1, vertical: true, numbers: false }), { opacity: comp });
+    const sendW = lerp(D, L, comp) * U;
+    o += arrow(comp > 0.5 ? 128 : 28, GY + 2 + sendW / 2, GX - 4, GY + 2 + sendW / 2, 'wire');
 
-    // ---- Left column: Token x, Router, Shared expert (x = 10..86) ----
-    out.push(box(10, 14, 76, 40, 'Router', 'route', 'width d'));
-    out.push(rect(10, 72, 76, 62, 'act'));
-    out.push(text(48, 86, 'Token x', 't tb tc'));
-    out.push(line(18, 114, 78, 114, 'faint'));
-    out.push(bars(20, 114, X_BARS, { w: 5, gap: 2, scale: 11, max: 14, cls: 'act solid' }));
-    out.push(text(48, 128, 'width d', 'ts tc tm'));
-
-    out.push(box(10, 152, 76, 42, 'Shared(x)', 'wt', 'width d'));
-    out.push(arrow(48, 72, 48, 54, 'wire'));
-    out.push(arrow(48, 134, 48, 152, 'wire'));
-
-    // Router gate line over top to expert pool (y = 34 -> 266)
-    out.push(path('M86,34 L268,34 L268,60', 'wire arrow'));
-    out.push(rect(144, 24, 68, 18, 'op'));
-    out.push(text(178, 36, split > 0.5 ? 'top-K′ gates' : 'top-K gates', 'ts tc'));
-
-    // ---- W↓ Down-projection (x = 98..148, y = 78..128) ----
-    out.push(arrow(86, 103, 98, 103, 'wire'));
-    if (comp > 0.08) {
-      const wDownCls = hot === 'down' ? 'wt hot' : 'wt';
-      out.push(rect(98, 78, 50, 50, wDownCls, { opacity: comp }));
-      out.push(text(123, 99, 'W↓', 't tb tc', { opacity: comp }));
-      out.push(text(123, 115, 'd → ℓ', 'ts tc tm', { opacity: comp }));
-    } else {
-      out.push(rect(98, 88, 50, 30, 'faint', { 'stroke-dasharray': '3 3' }));
-      out.push(text(123, 107, 'identity', 'ts tc'));
-    }
-
-    // ---- All-to-all vector slice indicator (x = 156..202) ----
-    out.push(arrow(148, 103, 158, 103, 'wire'));
-    const barCount = Math.round(lerp(8, 2, comp));
-    const vecW = barCount * 4 + 8;
-    const vx = 180 - vecW / 2;
-    out.push(rect(158, 72, 44, 62, comp > 0.5 && hot === 'down' ? 'act hot' : 'act'));
-    out.push(text(180, 86, comp > 0.5 ? 'z (ℓ)' : 'x (d)', 'ts tb tc tm'));
-    out.push(line(164, 114, 196, 114, 'faint'));
-    out.push(bars(vx + 3, 114, comp > 0.5 ? Z_BARS : X_BARS, { w: 2.5, gap: 1.5, scale: 11, max: 13, cls: 'act solid' }));
-    out.push(text(180, 128, comp > 0.5 ? '1/4 size' : 'full d', 'ts tc'));
-
-    // ---- Routed experts grid (x = 214..322, y = 60..146) ----
-    out.push(arrow(202, 103, 214, 103, 'wire'));
-    const poolCls = hot === 'experts' ? 'op hot' : 'op';
-    out.push(rect(214, 60, 108, 86, poolCls));
-    out.push(text(268, 74, split > 0.5 ? 'N′=4N  (K′=4K)' : 'N experts  (K)', 'ts tb tc'));
-
-    if (split < 0.5) {
-      // 4 wide expert bars (shrink visually as comp 0 -> 1)
-      const ew = lerp(92, 34, comp);
-      const active = [true, false, true, false];
-      for (let i = 0; i < 4; i++) {
-        const ex = 268 - ew / 2;
-        const ey = 80 + i * 15;
-        out.push(rect(ex, ey, ew, 12, active[i] ? 'route' : 'faint', { rx: 2 }));
-        if (ew > 50) out.push(text(268, ey + 9.5, `E${i + 1} (d×m)`, 'ts tc'));
-        else out.push(text(268, ey + 9.5, `E${i + 1}`, 'ts tc'));
+    // Expert grid: N columns; each column a stack of A cells of height L·U.
+    const nExp = split > 0.5 ? N * A : N;
+    o += text(GX, 20, split > 0.5 ? `${N * A} experts, ${K * A} active` : `${N} experts, ${K} active`, 'ts tb');
+    o += text(GX + N * (CW + CG) - CG, 20, 'block = width read × m', 'ts te faint');
+    for (let c = 0; c < N; c++) {
+      const x = GX + c * (CW + CG);
+      // The plain expert: one block, its height shrinking from d to ℓ.
+      const h = lerp(D, L, comp) * U;
+      const plainOn = PLAIN_ON.includes(c);
+      o += rect(x, GY, CW, D * U, 'faint', { rx: 2, opacity: 0.55, style: 'stroke-dasharray:3 2' });
+      o += rect(x, GY, CW, h, plainOn && split < 0.5 ? 'wt hot' : 'wt', { rx: 2 });
+      if (plainOn) o += rect(x + 1, GY + 1, CW - 2, h - 2, 'wt solid', { rx: 2, opacity: 0.7 * (1 - split) });
+      // Extra experts that fill the freed room.
+      for (let r = 1; r < A; r++) {
+        const y = GY + r * L * U;
+        const on = FINE_ON.includes(`${r},${c}`);
+        o += group(rect(x, y + 1, CW, L * U - 2, 'wt', { rx: 2 }) + (on ? rect(x + 1, y + 2, CW - 2, L * U - 4, 'wt solid', { rx: 2, opacity: 0.7 }) : ''), { opacity: clamp(split * A - (r - 1) * 0.8, 0, 1) });
       }
-    } else {
-      // 16 narrow experts (4x4 grid, 8 active lit up in route)
-      const activeIdx = new Set([0, 2, 5, 7, 8, 10, 13, 14]);
-      for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 4; c++) {
-          const idx = r * 4 + c;
-          const ex = 221 + c * 24;
-          const ey = 81 + r * 15;
-          out.push(rect(ex, ey, 21, 12, activeIdx.has(idx) ? 'route' : 'faint', { rx: 2, opacity: (split - 0.5) * 2 }));
-        }
-      }
+      if (FINE_ON.includes(`0,${c}`)) o += rect(x + 1, GY + 1, CW - 2, L * U - 2, 'wt solid', { rx: 2, opacity: 0.7 * split });
     }
+    if (comp > 0.5 && split < 0.5) o += text(GX + 2, GY + L * U + 30, 'freed: each expert reads only ℓ', 'ts halo', { opacity: clamp(comp * 2 - 1, 0, 1) * (1 - split * 2) });
 
-    // ---- W↑ Up-projection + Add + Output y (x = 334..450) ----
-    out.push(arrow(322, 103, 334, 103, 'wire'));
-    if (comp > 0.08) {
-      const wUpCls = hot === 'up' ? 'wt hot' : 'wt';
-      out.push(rect(334, 78, 46, 50, wUpCls, { opacity: comp }));
-      out.push(text(357, 99, 'W↑', 't tb tc', { opacity: comp }));
-      out.push(text(357, 115, 'ℓ → d', 'ts tc tm', { opacity: comp }));
-    } else {
-      out.push(rect(334, 88, 46, 30, 'faint', { 'stroke-dasharray': '3 3' }));
-      out.push(text(357, 107, 'sum', 'ts tc'));
-    }
+    // Meters: the per-token budget.
+    const MX = 252;
+    const sent = K * lerp(D, L, comp) * lerp(1, A, split); // numbers shipped to experts
+    const read = (K * lerp(1, 1 / A, comp) * lerp(1, A, split)); // in units of d·m
+    const my = 148;
+    o += text(GX, my + 9, 'numbers sent', 'ts') + meter(MX, my + 2, 130, sent / (K * D), 'act solid', { h: 9, label: `${Math.round(sent)}`, labelCls: 'ts tm tb' });
+    o += text(GX, my + 31, 'weights read', 'ts') + meter(MX, my + 24, 130, read / K, 'wt solid', { h: 9, label: `${(Math.round(read * 10) / 10).toString()} × d·m`, labelCls: 'ts tm tb' });
+    o += text(GX, my + 53, 'combinations', 'ts') + text(MX, my + 53, split > 0.5 ? `C(${N * A}, ${K * A}) = ${choose(N * A, K * A).toLocaleString('en-US')}` : `C(${N}, ${K}) = ${choose(N, K)}`, 'ts tm tb');
 
-    // Add node + Shared(x) path along bottom (y = 173) up to Output y
-    out.push(line(380, 103, 392, 103, 'wire'));
-    out.push(circle(400, 103, 8, hot === 'up' ? 'op hot' : 'op'));
-    out.push(text(400, 107, '+', 't tb tc'));
-    out.push(path('M86,173 L400,173 L400,111', hot === 'up' ? 'flow' : 'wire arrow'));
-    if (hot === 'up') out.push(path('M86,173 L400,173 L400,111', 'wire arrow'));
-
-    out.push(arrow(408, 103, 418, 103, 'wire'));
-    out.push(rect(418, 72, 34, 62, hot === 'up' ? 'act hot' : 'act'));
-    out.push(text(435, 86, 'y', 't tb tc'));
-    out.push(line(421, 114, 449, 114, 'faint'));
-    out.push(bars(423, 114, Y_BARS, { w: 2, gap: 1.2, scale: 10, max: 14, cls: 'act solid' }));
-    out.push(text(435, 128, 'd', 'ts tc tm'));
-
-    // ---- Bottom summary bar (y = 206..242) ----
-    out.push(rect(10, 206, 442, 34, 'op'));
-    const matText = comp > 0.5 ? 'Expert matrix: ℓ×m  (4× smaller)' : 'Expert matrix: d×m  (full width)';
-    const actText = split > 0.5 ? 'All-to-all budget: 4K × (d/4) = K·d' : comp > 0.5 ? 'Payload per expert: 1/4' : 'All-to-all: K × d floats';
-    out.push(text(22, 227, matText, 'ts tb'));
-    out.push(text(440, 227, actText, 'ts tb te'));
-
-    return out.join('');
+    // Back to width d.
+    let b = line(14, 226, 450, 226, 'wire', { opacity: 0.3 });
+    b += text(14, 242, 'Σ experts, ℓ', 'ts') + cells(14, 252, Z_VEC.map((v) => v * 0.8), { cell: 11, gap: 1, numbers: false });
+    b += arrow(44, 258, 60, 258) + pill(62, 248, 'W↑  ℓ → d', 'wt', { h: 20, size: 10.5, tcls: 'ts' });
+    b += arrow(140, 258, 154, 258) + text(160, 262, '+ shared(x)', 'ts tb wt');
+    b += arrow(226, 258, 240, 258) + text(246, 242, 'y, d', 'ts tb') + cells(268, 252, Y_VEC, { cell: 11, gap: 1, numbers: false });
+    o += group(b, { opacity: up });
+    return o;
   },
 };

@@ -1,173 +1,98 @@
-import { arrow, clamp, circle, group, heat, line, rect, text } from './kit.mjs';
+// Why a contrastive world model ignores a bright distractor, on numbers. A future frame o_{t+h} as a
+// 4 × 4 grid of patches: the robot arm moves with the actions, a bright ball moves on its own. A pixel
+// decoder's error is mostly the ball. Patch InfoNCE instead scores [s_t, a] against the same patch in
+// the true future and in other frames of the batch; softmax gives the true frame's share p, the loss
+// is −log p. Averaged over patches, only the arm beats chance. All numbers are toy values.
+import { text, rect, circle, group, clamp, lerp, softmax, meter } from './kit.mjs';
+
+const M = 4;
+const C = 36;
+const GX = 22;
+const GY = 34;
+const ARM = ['2,1', '2,2', '3,2'];
+const BALL = ['0,2', '0,3'];
+// Pixel reconstruction error per patch (toy): the bright ball dominates.
+const ERR = { '0,2': 0.42, '0,3': 0.31, '2,1': 0.06, '2,2': 0.05, '3,2': 0.04 };
+const errOf = (k) => ERR[k] ?? 0.01;
+// InfoNCE at the picked arm patch: true future first, then three batch negatives.
+const PICK = '2,2';
+const SCORES = [2.1, 0.4, -0.2, 0.6];
+const NAMES = ['true future', 'other frame 1', 'other frame 2', 'other frame 3'];
+// p(true frame) per patch after training (toy): the arm beats chance 1/4, the ball does not.
+const PPOS = { '2,1': 0.6, '2,2': 0.66, '3,2': 0.58, '0,2': 0.27, '0,3': 0.25 };
+const pOf = (k) => PPOS[k] ?? 0.26;
+
+const keys = [];
+for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) keys.push(`${r},${c}`);
+const total = keys.reduce((s, k) => s + errOf(k), 0);
+const ballShare = BALL.reduce((s, k) => s + errOf(k), 0) / total;
+const armShare = ARM.reduce((s, k) => s + errOf(k), 0) / total;
+const P = softmax(SCORES);
+const meanP = keys.reduce((s, k) => s + pOf(k), 0) / keys.length;
 
 export default {
-  viewBox: [460, 256],
+  viewBox: [460, 262],
   beats: [
-    {
-      say: 'Observation o_{t+h} contains both the controllable robot and a moving background distractor.',
-      state: { dim: 0, nce: 0, ball: 0, stage: 0 },
-    },
-    {
-      say: 'Dreamer pixel decoder O spends most of its capacity reconstructing bright background pixels.',
-      state: { dim: 0, nce: 0, ball: 1, stage: 1 },
-    },
-    {
-      say: 'Contrastive World Model drops decoder O and pairs state-action [s_t, a_{t:t+h}] with M × N local patches.',
-      state: { dim: 1, nce: 0.4, ball: 1, stage: 2 },
-    },
-    {
-      say: 'Patch InfoNCE J_I^t maximizes [s_t, a_{t:t+h}]ᵀ W_θ e_{m,n}(o_{t+h}) over negative frames o_b in the batch.',
-      state: { dim: 1, nce: 1, ball: 1, stage: 3 },
-    },
+    { say: 'The future frame o_{t+h} as 4 × 4 patches. The arm moves with the actions; the bright ball moves on its own.', state: { bt: 1, err: 0, nce: 0, avg: 0 }, from: { bt: 0 }, tween: 2600, linear: true, ms: 4200 },
+    { say: 'A pixel decoder is graded on every pixel. The bright ball makes most of the error, so capacity goes to the ball.', state: { bt: 1, err: 1, nce: 0, avg: 0 }, tween: 1100, ms: 4600 },
+    { say: 'The contrastive model instead scores [s_t, a] against one patch from the true future and from other frames.', state: { bt: 1, err: 0, nce: 1, avg: 0 }, tween: 1300, ms: 4800 },
+    { say: 'Averaged over all patches, only the arm beats chance: actions can’t predict the ball, so the state ignores it.', state: { bt: 1, err: 0, nce: 1, avg: 1 }, tween: 1300, ms: 5200 },
   ],
-  draw({ dim, nce, ball, stage }) {
-    const out = [];
-    const st = Math.round(clamp(stage, 0, 3));
-    const recOp = 1 - clamp(dim, 0, 1);
-    const dimOp = clamp(dim, 0, 1);
-
-    // =========================================================================
-    // LEFT PANEL: Future observation o_{t+h} as 4x4 spatial patches (x=12..210)
-    // =========================================================================
-    out.push(rect(12, 10, 198, 236, 'op'));
-    out.push(
-      text(
-        111,
-        28,
-        dimOp < 0.5 ? 'Future frame o_{t+h} (pixels)' : 'Patches e_{m,n}(o_{t+h}) (M×N)',
-        'ts tb tc',
-      ),
-    );
-
-    const gx = 55;
-    const gy = 38;
-    const cell = 28; // 4x4 grid = 112x112 (x=55..167, y=38..150)
-
-    // Patch attention / reconstruction highlight matrix
-    // Agent occupies (1,1), (2,1), (2,2); background distractor ball moves near (0,3) -> (1,3)
-    const patchScores = [
-      [0.14, 0.14, 0.16, 0.25],
-      [0.14, 0.85, 0.55, 0.22],
-      [0.16, 0.90, 0.90, 0.18],
-      [0.14, 0.16, 0.14, 0.14],
-    ];
-    const reconHeat = [
-      [0.52, 0.52, 0.55, 0.95],
-      [0.52, 0.65, 0.58, 0.88],
-      [0.52, 0.65, 0.65, 0.55],
-      [0.52, 0.52, 0.52, 0.52],
-    ];
-
-    // Grid background: pixel-loss tint in Dreamer, InfoMax patch affinity in CWM
-    if (recOp > 0.02) {
-      out.push(group(heat(gx, gy, reconHeat, { cell, role: 'op' }), { opacity: recOp * 0.85 }));
+  draw({ bt, err, nce, avg }) {
+    let o = '';
+    o += text(GX, 18, 'future frame o_{t+h}', 'ts tb');
+    // Patch grid; numbers inside show pixel error, then p(true frame).
+    keys.forEach((k) => {
+      const [r, c] = k.split(',').map(Number);
+      const x = GX + c * C;
+      const y = GY + r * C;
+      const arm = ARM.includes(k);
+      o += rect(x + 1, y + 1, C - 2, C - 2, arm ? 'act' : 'faint', { rx: 2 });
+      if (err > 0.01) o += rect(x + 1, y + 1, C - 2, C - 2, 'route solid', { rx: 2, 'fill-opacity': err * clamp(errOf(k) / 0.42, 0.04, 1) * 0.85 });
+      if (avg > 0.01) o += rect(x + 1, y + 1, C - 2, C - 2, 'act solid', { rx: 2, 'fill-opacity': avg * clamp((pOf(k) - 0.25) / 0.45, 0.03, 1) });
+      if (err > 0.5) o += text(x + C / 2, y + C / 2 + 4, errOf(k).toFixed(2), `ts tc tm num${errOf(k) > 0.2 ? ' on' : ''}`, { opacity: err });
+      if (avg > 0.5) o += text(x + C / 2, y + C / 2 + 4, pOf(k).toFixed(2), `ts tc tm num${pOf(k) > 0.5 ? ' on' : ''}`, { opacity: avg });
+    });
+    // Arm and ball drawn over the grid.
+    o += group(rect(GX + 1 * C + 12, GY + 2 * C + 8, C * 2 - 20, 9, 'act solid', { rx: 4 }) + rect(GX + 2 * C + 22, GY + 2 * C + 8, 9, C + 10, 'act solid', { rx: 4 }), { opacity: 0.55 * (1 - Math.max(err, avg)) + 0.2 });
+    const bx = GX + lerp(2.1, 3.5, bt) * C;
+    o += circle(bx, GY + 0.5 * C, 9, 'route solid', { opacity: 0.85 * (1 - Math.max(err, avg)) + 0.15 });
+    if (nce > 0.01 && avg < 0.99) {
+      const [r, c] = PICK.split(',').map(Number);
+      o += rect(GX + c * C - 1, GY + r * C - 1, C + 2, C + 2, 'faint', { style: 'fill:none;stroke:var(--ink);stroke-width:2.2', rx: 3, opacity: nce * (1 - avg) });
     }
-    if (dimOp > 0.02) {
-      out.push(group(heat(gx, gy, patchScores, { cell, role: 'act' }), { opacity: dimOp }));
-    }
+    o += text(GX, GY + M * C + 16, 'arm: moves with the actions', 'ts act') + text(GX, GY + M * C + 30, 'ball: moves on its own', 'ts route');
 
-    // Crisp 4x4 patch grid lines
-    for (let k = 0; k <= 4; k++) {
-      out.push(line(gx + k * cell, gy, gx + k * cell, gy + 4 * cell, 'wire', { opacity: 0.45 }));
-      out.push(line(gx, gy + k * cell, gx + 4 * cell, gy + k * cell, 'wire', { opacity: 0.45 }));
-    }
+    // Right: pixel loss shares.
+    const RX = 196;
+    let px = text(RX, 18, 'pixel loss, by where it comes from', 'ts tb');
+    px += text(RX, 50, 'ball patches', 't') + meter(RX + 92, 42, 120, ballShare * err, 'route solid', { h: 10, label: `${Math.round(ballShare * 100)}%` });
+    px += text(RX, 76, 'arm patches', 't') + meter(RX + 92, 68, 120, armShare * err, 'act solid', { h: 10, label: `${Math.round(armShare * 100)}%` });
+    px += text(RX, 102, 'the rest', 't') + meter(RX + 92, 94, 120, (1 - ballShare - armShare) * err, 'faint solid', { h: 10, label: `${Math.round((1 - ballShare - armShare) * 100)}%` });
+    px += text(RX, 132, 'the decoder spends its capacity on the ball', 'ts');
+    o += group(px, { opacity: err });
 
-    // Controllable robot limb inside patches (1,1) -> (2,1) -> (2,2)
-    out.push(line(gx + 40, gy + 42, gx + 40, gy + 70, 'ink wire', { 'stroke-width': 3 }));
-    out.push(line(gx + 40, gy + 70, gx + 70, gy + 70, 'ink wire', { 'stroke-width': 3 }));
-    out.push(circle(gx + 40, gy + 42, 4, 'ink solid'));
-    out.push(circle(gx + 40, gy + 70, 4, 'ink solid'));
-    out.push(circle(gx + 70, gy + 70, 4, 'ink solid'));
-    out.push(text(gx + 52, gy + 94, 'agent (control)', 'ts tc'));
+    // Right: InfoNCE at one patch.
+    let nc = text(RX, 18, 'score [s_t, a]ᵀ W_θ e at the outlined patch', 'ts tb');
+    nc += text(RX + 104, 34, 'score', 'ts tc') + text(RX + 210, 34, 'softmax p', 'ts tc');
+    SCORES.forEach((s, i) => {
+      const y = 42 + i * 22;
+      const pos = i === 0;
+      nc += text(RX, y + 11, NAMES[i], `ts${pos ? ' tb' : ''}`);
+      nc += rect(RX + 78, y + 2, Math.max(1.5, (s + 0.5) * 18), 12, 'wt solid', { rx: 2, opacity: pos ? 1 : 0.4 });
+      nc += text(RX + 78 + Math.max(1.5, (s + 0.5) * 18) + 4, y + 12, s.toFixed(1), 'ts tm num');
+      nc += rect(RX + 170, y + 2, 70 * P[i], 12, 'act solid', { rx: 2, opacity: pos ? 1 : 0.4 });
+      nc += text(RX + 174 + 70 * P[i], y + 12, P[i].toFixed(2), `ts tm num${pos ? ' tb' : ''}`);
+    });
+    nc += text(RX, 150, `loss at this patch = −log p(true) = ${(-Math.log(P[0])).toFixed(2)}`, 'ts tm');
+    o += group(nc, { opacity: nce });
 
-    // Moving background distractor ball in top-right corner
-    const bx = gx + 96 - 10 * ball;
-    const by = gy + 14 + 22 * ball;
-    out.push(circle(bx, by, 7, 'wt solid', { 'fill-opacity': 0.85 }));
-    out.push(text(gx + 84, gy + 12, 'distractor', 'ts te'));
-
-    // Context vector box at bottom-left (y=166..234)
-    const cCls = st >= 2 ? 'act hot' : 'act';
-    out.push(rect(18, 166, 186, 32, cCls));
-    out.push(text(111, 180, 'c_t = [s_t, a_{t:t+h}]', 'ts tb tc tm'));
-    out.push(text(111, 193, 'posterior state + future actions', 'ts tc'));
-
-    out.push(rect(18, 206, 186, 28, 'wt'));
-    out.push(text(111, 224, 'RSSM encoder e & f, R shared', 'ts tc'));
-
-    // =========================================================================
-    // RIGHT PANEL: Cross-fade Dreamer Decoder O -> Patch Deep InfoMax J_I^t
-    // =========================================================================
-    out.push(rect(224, 10, 224, 236, 'op'));
-
-    // --- DREAMER PIXEL RECONSTRUCTION VIEW (Beats 0-1) ---
-    if (recOp > 0.02) {
-      const g = [];
-      g.push(text(336, 28, 'Dreamer: pixel decoder O(o_t | s_t)', 'ts tb tc'));
-
-      g.push(rect(238, 42, 196, 34, st === 1 ? 'wt hot' : 'wt'));
-      g.push(text(336, 57, 'Pixel decoder O', 'ts tb tc'));
-      g.push(text(336, 70, 'd_s → H × W × 3 RGB pixels', 'ts tc tm'));
-
-      g.push(arrow(336, 76, 336, 94, 'wire'));
-
-      g.push(rect(238, 96, 196, 82, 'op'));
-      g.push(text(336, 114, 'Pixel log-likelihood J_O^t', 'ts tb tc'));
-      g.push(text(248, 134, 'Background pixels', 'ts'));
-      g.push(rect(248, 140, 142, 10, 'wt solid', { rx: 2 }));
-      g.push(text(396, 149, 'high', 'ts tm'));
-
-      g.push(text(248, 162, 'Agent limb pixels', 'ts'));
-      g.push(rect(248, 168, 36, 8, 'act solid', { rx: 2 }));
-
-      g.push(rect(238, 190, 196, 44, st === 1 ? 'op hot' : 'faint'));
-      g.push(text(336, 209, 'Wastes latent bits on', 'ts tb tc'));
-      g.push(text(336, 224, 'moving background distractors', 'ts tc'));
-
-      out.push(group(g.join(''), { opacity: recOp }));
-    }
-
-    // --- CWM PATCH INFOMAX VIEW (Beats 2-3) ---
-    if (dimOp > 0.02) {
-      const g = [];
-      g.push(text(336, 28, 'CWM: Patch InfoNCE (no decoder)', 'ts tb tc'));
-
-      // Bilinear score card
-      g.push(rect(236, 40, 200, 38, st === 2 ? 'wt hot' : 'wt'));
-      g.push(text(336, 56, 'Bilinear matrix W_θ', 'ts tb tc'));
-      g.push(text(336, 70, 'c_tᵀ W_θ e_{m,n}(o_b)', 'ts tc tm'));
-
-      // Positive vs Negative candidates (InfoNCE)
-      g.push(rect(236, 90, 200, 100, st === 3 ? 'op hot' : 'op'));
-      g.push(text(336, 106, 'InfoNCE scores per patch (m,n)', 'ts tb tc'));
-
-      const rows = [
-        { label: '+ o_{t+h} (pos)', w: 78, cls: 'act solid' },
-        { label: '− o_{b1} (neg)', w: 18, cls: 'faint solid' },
-        { label: '− o_{b2} (neg)', w: 13, cls: 'faint solid' },
-        { label: '− o_{b3} (neg)', w: 22, cls: 'faint solid' },
-      ];
-      rows.forEach((r, idx) => {
-        const ry = 114 + idx * 18;
-        g.push(text(244, ry + 11, r.label, 'ts tm'));
-        const barW = lerpW(32, r.w, nce);
-        g.push(rect(348, ry + 2, barW, 10, r.cls, { rx: 2 }));
-      });
-
-      g.push(rect(236, 200, 200, 36, st === 3 ? 'act hot' : 'faint'));
-      g.push(text(336, 215, 'Avg over M × N local patches', 'ts tb tc'));
-      g.push(text(336, 229, 'ignores unpredictable distractors', 'ts tc'));
-
-      out.push(group(g.join(''), { opacity: dimOp }));
-    }
-
-    // Connection arrow between left frame/context and right objective
-    out.push(arrow(210, 128, 222, 128, dimOp > 0.5 ? 'act' : 'wire'));
-
-    return out.join('');
+    // Right, last beat: the average over patches against chance.
+    let av = text(RX, 182, 'p(true) averaged over the 16 patches', 'ts tb');
+    av += meter(RX, 192, 200, meanP * avg, 'act solid', { h: 10, label: meanP.toFixed(2), labelCls: 'ts tm tb' });
+    av += rect(RX + 200 * 0.25 - 0.75, 188, 1.5, 18, 'ink solid') + text(RX + 50, 222, 'chance = 1/4', 'ts tc');
+    av += text(RX, 252, 'only the arm patches lift it above chance', 'ts');
+    o += group(av, { opacity: avg });
+    return o;
   },
 };
-
-function lerpW(a, b, t) {
-  return a + (b - a) * clamp(t, 0, 1);
-}

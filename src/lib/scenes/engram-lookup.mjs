@@ -1,132 +1,95 @@
-import { arrow, bars, box, f2, lerp, line, path, rect, text } from './kit.mjs';
+// One Engram lookup on numbers. The last two compressed ids form the suffix n-gram g; K = 3 hash heads
+// map g to a slot in their own table (multiplicative-XOR shape, toy prime size M = 13) and read a short
+// row; the rows concatenate into e_t. The gate compares the hidden state h_t with W_K e_t after RMSNorm:
+// α_t = σ(h·k / √d). The last beat tweens h_t to a context the memory doesn't fit and α_t falls,
+// computed live. Ids, multipliers, tables and vectors are toy values, not the trained tables.
+import { text, rect, group, clamp, cells, meter, curve, brace, mean } from './kit.mjs';
 
-const TOKENS = ['1: in', '2: New', '3: York', '4: City'];
-const E_CLEAN = [0.85, -0.45, 0.95, 0.55, -0.35, 0.75];
-const E_COLLIDE = [-0.75, 0.65, -0.4, 0.85, 0.5, -0.8];
+const WORDS = ['in', 'New', 'York', 'City'];
+const IDS = [17, 402, 913, 288];
+const M = 13;
+const MUL = [
+  [31, 7],
+  [11, 29],
+  [5, 23],
+];
+const G = [IDS[2], IDS[3]];
+const SLOTS = MUL.map(([a, b]) => ((G[0] * a) ^ (G[1] * b)) % M);
+const ROWS = [
+  [0.9, -0.4],
+  [0.7, 0.5],
+  [-0.6, 0.8],
+];
+const E = ROWS.flat();
+const KEY = [0.8, -0.5, 0.9, 0.4, -0.7, 0.6]; // W_K e_t, toy
+const H_FIT = [1.0, -0.4, 0.8, 0.5, -0.8, 0.7];
+const H_OFF = [-0.7, 0.6, -0.5, -0.6, 0.9, -0.2];
+const rms = (v) => {
+  const r = Math.sqrt(mean(v.map((x) => x * x))) || 1;
+  return v.map((x) => x / r);
+};
+const gate = (h) => {
+  const a = rms(h);
+  const b = rms(KEY);
+  const s = a.reduce((t, x, i) => t + x * b[i], 0) / Math.sqrt(h.length);
+  return { s, alpha: 1 / (1 + Math.exp(-s)) };
+};
+
+const tokX = (i) => 14 + i * 70;
+const TX = (k) => 196 + k * 46; // table columns
+const TY = 83;
+const RH = 7;
 
 export default {
-  viewBox: [460, 256],
+  viewBox: [460, 312],
   beats: [
-    {
-      say: 'Compress token ids and group the last n − 1..n tokens into suffix n-grams.',
-      state: { lookup: 0, alpha: 0.5, collide: 0, hot: 'ngram' },
-    },
-    {
-      say: 'K hash heads jump in O(1) to prime-sized static tables E and concatenate vector e_t.',
-      state: { lookup: 1, alpha: 0.6, collide: 0, hot: 'table' },
-    },
-    {
-      say: 'When h_t matches e_t in context, gate α_t stays near 1 and injects the memory.',
-      state: { lookup: 1, alpha: 0.92, collide: 0, hot: 'gate' },
-    },
-    {
-      say: 'When a hash slot collides or misfires, h_t disagrees and α_t drops toward zero.',
-      state: { lookup: 1, alpha: 0.07, collide: 1, hot: 'drop' },
-    },
+    { say: 'At “City” the last two compressed ids form the suffix n-gram g = (913, 288).', state: { hash: 0, gate: 0, h: H_FIT } },
+    { say: 'Each of K = 3 hash heads maps g to one slot of its own table. The rows read there join into e_t.', state: { hash: 1, gate: 0, h: H_FIT }, tween: 1600, ms: 4800 },
+    { say: 'The gate compares h_t, which has read the whole prompt, with W_K e_t. They agree, so α_t ≈ 0.9 and the memory is used.', state: { hash: 1, gate: 1, h: H_FIT }, tween: 1200, ms: 5200 },
+    { say: 'In a context where the entry doesn’t fit, or a slot holds another n-gram, h_t disagrees and α_t drops near 0.', state: { hash: 1, gate: 1, h: H_OFF }, tween: 2200, ms: 5200 },
   ],
-  draw({ lookup, alpha, collide, hot }) {
-    const out = [];
+  draw({ hash, gate: gt, h }) {
+    let o = '';
+    // Tokens with their compressed ids; the suffix n-gram under the last two.
+    WORDS.forEach((w, i) => {
+      const suf = i >= 2;
+      o += rect(tokX(i), 8, 62, 22, suf ? 'act hot' : 'act', { opacity: suf ? 1 : 0.55 }) + text(tokX(i) + 31, 23, w, 'ts tc');
+      o += text(tokX(i) + 31, 43, String(IDS[i]), `ts tc tm${suf ? ' tb' : ''}`);
+    });
+    o += brace(tokX(2) + 4, tokX(3) + 58, 50, '', 'wire');
+    o += text(tokX(2) + 62, 64, 'g = (913, 288)', 'ts tc tb tm');
 
-    // ---- Top row: Tokens (left) & Hidden state h_t (right) ----
-    out.push(text(12, 18, 'Compressed tokens  x′ = P(x)', 'ts tb'));
-    for (let i = 0; i < 4; i++) {
-      const tx = 12 + i * 74;
-      const inSuffix = i >= 2;
-      const cls = inSuffix && hot === 'ngram' ? 'act hot' : inSuffix ? 'act' : 'faint';
-      out.push(rect(tx, 24, 68, 28, cls));
-      out.push(text(tx + 34, 42, TOKENS[i], 'ts tb tc'));
-    }
+    // Hash heads: the slot each one computes.
+    let hh = '';
+    MUL.forEach(([a, b], k) => {
+      const y = 102 + k * 22;
+      hh += text(14, y, `head ${k + 1}: a=${a}, b=${b} → slot`, 'ts tm') + text(180, y, String(SLOTS[k]), 'ts tm tb');
+      hh += curve(192, y - 4, TX(k) - 3, TY + SLOTS[k] * RH + RH / 2, -0.12, 'wire arrow');
+    });
+    hh += text(14, 176, 'slot = (913·a ⊕ 288·b) mod M', 'ts');
+    o += group(hh, { opacity: hash });
 
-    // Top-right: Hidden state h_t from backbone (x = 322..448, y = 14..54)
-    const hCls = hot === 'gate' || hot === 'drop' ? 'act hot' : lookup > 0.5 ? 'act' : 'faint';
-    out.push(box(322, 14, 126, 40, 'Hidden state h_t', hCls, 'knows full prompt'));
-
-    // Bracket suffix ("3: York", "4: City") down into Hash heads
-    const busCls = hot === 'ngram' ? 'flow' : 'wire';
-    out.push(path('M194,52 L194,57 L268,57 L268,52', busCls));
-    out.push(path('M231,57 L231,66 L52,66 L52,82', busCls));
-    out.push(path('M231,57 L231,66 L52,66 L52,82', 'wire arrow'));
-    out.push(rect(78, 57, 130, 18, hot === 'ngram' ? 'op hot' : 'op'));
-    out.push(text(143, 69, 'g = (york, city)', 'ts tb tc tm'));
-
-    // ---- Middle Row: Hash heads -> Static Tables E -> e_t -> Gate -> Output ----
-    // 1. Hash heads (x = 12..92, y = 82..172)
-    out.push(rect(12, 82, 80, 90, hot === 'ngram' ? 'op hot' : 'op'));
-    out.push(text(52, 97, 'Hash φ_k', 'ts tb tc'));
-    out.push(text(52, 109, 'mul-XOR', 'ts tc'));
-    const slots = [1, 3, 2]; // chosen row indices in tables 0, 1, 2
+    // Tables: M slots each; the slot read is shaded and its numbers shown.
+    o += text(TX(0), 77, 'static tables, M = 13 slots each', 'ts tb');
     for (let k = 0; k < 3; k++) {
-      const py = 117 + k * 17;
-      out.push(rect(20, py, 64, 13, 'faint', { rx: 2 }));
-      out.push(text(52, py + 10, `φ_${k + 1} → r${slots[k] + 1}`, 'ts tc tm'));
-    }
-
-    // Arrows from Hash heads to Tables
-    out.push(arrow(92, 127, 104, 127, 'wire'));
-
-    // 2. Three Static Tables E1..E3 (x = 104..218, y = 78..176)
-    const tabCls = hot === 'table' ? 'wt hot' : 'wt';
-    out.push(rect(104, 78, 114, 98, tabCls));
-    out.push(text(161, 93, 'Static tables E', 'ts tb tc'));
-    for (let k = 0; k < 3; k++) {
-      const cx = 114 + k * 34;
-      out.push(text(cx + 13, 106, `E${k + 1}`, 'ts tc tm'));
-      for (let r = 0; r < 4; r++) {
-        const ry = 111 + r * 13;
-        const isHit = r === slots[k] && lookup > 0.4;
-        const isCollideHit = isHit && k === 1 && collide > 0.5;
-        const cellCls = isCollideHit ? 'route' : isHit ? 'wt solid' : 'faint';
-        out.push(rect(cx, ry, 26, 10, cellCls, { rx: 1.5 }));
+      for (let s = 0; s < M; s++) {
+        const hit = s === SLOTS[k];
+        o += rect(TX(k), TY + s * RH, 34, RH - 1, hit && hash > 0.5 ? 'wt solid' : 'wt', { rx: 1, opacity: hit ? 1 : 0.45 });
       }
+      o += text(TX(k) + 17, TY + M * RH + 12, `E${'₁₂₃'[k]}`, 'ts tc');
     }
-    if (collide > 0.5) {
-      out.push(text(161, 171, 'collision in E2!', 'ts tb tc route', { opacity: collide }));
-    } else {
-      out.push(text(161, 171, 'O(1) prefetch', 'ts tc'));
-    }
+    // e_t: the rows read, concatenated.
+    o += group(text(342, 90, 'e_t: rows read,', 'ts tb') + text(342, 103, 'concatenated', 'ts') + cells(342, 110, E, { cell: 17, w: 32, gap: 2, role: 'wt', vertical: true, fmt: (x) => x.toFixed(1).replace('-', '−') }) + text(380, 132, '← E₁', 'ts') + text(380, 170, '← E₂', 'ts') + text(380, 208, '← E₃', 'ts'), { opacity: hash });
 
-    // 3. Concatenated memory e_t (x = 230..300, y = 88..164)
-    out.push(arrow(218, 127, 230, 127, 'wire'));
-    const eVec = E_CLEAN.map((v, idx) => lerp(v, E_COLLIDE[idx], collide) * lookup);
-    out.push(rect(230, 88, 70, 76, lookup > 0.5 ? 'act' : 'faint'));
-    out.push(text(265, 104, 'Memory e_t', 'ts tb tc'));
-    out.push(line(238, 134, 292, 134, 'faint'));
-    out.push(bars(240, 134, eVec, { w: 6, gap: 2.5, scale: 14, max: 18, cls: collide > 0.5 ? 'route solid' : 'wt solid' }));
-    out.push(text(265, 156, 'K·d_mem', 'ts tc tm'));
-
-    // 4. Context-aware Gate alpha_t (x = 316..448, y = 78..146)
-    out.push(arrow(300, 114, 316, 114, 'wire'));
-    out.push(arrow(385, 54, 385, 78, 'wire'));
-
-    const gateCls = hot === 'gate' || hot === 'drop' ? 'op hot' : lookup > 0.5 ? 'op' : 'faint';
-    out.push(rect(316, 78, 132, 68, gateCls));
-    out.push(text(382, 95, 'Context gate α_t', 'ts tb tc'));
-    out.push(text(382, 109, 'σ(h_t · W_K e_t)', 'ts tc tm'));
-    // Meter bar for alpha_t (0..1)
-    out.push(rect(328, 117, 108, 10, 'faint', { rx: 2 }));
-    if (lookup > 0.2) {
-      out.push(rect(328, 117, 108 * alpha, 10, collide > 0.5 ? 'route solid' : 'act solid', { rx: 2, opacity: lookup }));
-    }
-    const gateLabel = lookup < 0.5
-      ? 'waiting for e_t'
-      : `α_t = ${f2(alpha)}  (${alpha > 0.5 ? 'keep' : 'drop!'})`;
-    const gateLabelCls = lookup >= 0.5 && collide > 0.5 ? 'ts tb tc tm route' : 'ts tb tc tm';
-    out.push(text(382, 140, gateLabel, gateLabelCls));
-
-    // 5. Output Y_t = alpha_t * e_t + Conv (x = 316..448, y = 160..210)
-    out.push(arrow(382, 146, 382, 160, 'wire'));
-    const yVec = eVec.map((v) => v * alpha);
-    out.push(rect(316, 160, 132, 50, hot === 'gate' ? 'act hot' : lookup > 0.5 ? 'act' : 'faint'));
-    out.push(text(350, 182, 'Output', 'ts tb tc'));
-    out.push(text(350, 195, 'α_t·e_t', 'ts tc tm'));
-    out.push(line(382, 186, 440, 186, 'faint'));
-    out.push(bars(384, 186, yVec, { w: 6, gap: 2.5, scale: 14, max: 16, cls: 'act solid' }));
-
-    // ---- Bottom summary bar (y = 220..248) ----
-    out.push(rect(12, 220, 436, 28, 'op'));
-    out.push(text(22, 238, 'Static tables in parameters/RAM (never grows with T)', 'ts tb'));
-    out.push(text(438, 238, 'O(1) lookup', 'ts tb te'));
-
-    return out.join('');
+    // Gate.
+    const { s, alpha } = gate(h);
+    const GY = 244;
+    let g = text(14, GY + 13, 'h_t', 'ts tb') + cells(62, GY, h, { cell: 22, w: 30, gap: 2, role: 'act', max: 1, fmt: (x) => x.toFixed(1).replace('-', '−') });
+    g += text(14, GY + 41, 'W_K e_t', 'ts tb') + cells(62, GY + 28, KEY, { cell: 22, w: 30, gap: 2, role: 'wt', max: 1, fmt: (x) => x.toFixed(1).replace('-', '−') });
+    g += text(262, GY + 13, `score h·k / √d = ${s.toFixed(2).replace('-', '−')}`, 'ts tm');
+    g += text(262, GY + 38, 'α_t = σ(score)', 'ts tb') + meter(340, GY + 31, 76, alpha, 'act solid', { h: 9, label: alpha.toFixed(2), labelCls: 'ts tm tb' });
+    g += text(262, GY + 60, alpha > 0.5 ? 'memory added to the stream' : 'memory switched off', `ts ${alpha > 0.5 ? 'act' : 'faint'}`);
+    o += group(g, { opacity: clamp(gt, 0, 1) * 0.85 + 0.15 * hash });
+    return o;
   },
 };
