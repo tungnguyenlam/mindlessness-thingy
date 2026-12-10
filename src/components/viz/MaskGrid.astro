@@ -57,7 +57,7 @@ const config = JSON.stringify({ n, masks: masks.map((m) => m.label) });
     )
   }
   <div class="body">
-    <svg viewBox={`0 0 ${size} ${size}`} width={size} style={`width:${+(size / 17).toFixed(3)}rem`} role="img" aria-label={title}>
+    <svg viewBox={`0 0 ${size} ${size}`} width={size} style={`width:${+(size / 14.5).toFixed(3)}rem`} role="img" aria-label={title}>
       <text class="axis" x={L + (n * C) / 2} y="10" text-anchor="middle">key token j →</text>
       <text class="axis" x="10" y={L + (n * C) / 2} text-anchor="middle" transform={`rotate(-90 10 ${L + (n * C) / 2})`}>query token t →</text>
       {
@@ -71,7 +71,14 @@ const config = JSON.stringify({ n, masks: masks.map((m) => m.label) });
       }
       <rect class="rowmark" x={L - 2} y={L} width={n * C + 4} height={C} rx="3" />
     </svg>
-    <p class="readout" aria-live="polite"></p>
+    <div class="side">
+      <p class="readout" aria-live="polite"></p>
+      <ul class="legend">
+        <li><i class="k-read"></i>the picked query reads this key</li>
+        <li><i class="k-ok"></i>another query may read it</li>
+        <li><i class="k-no"></i>masked out</li>
+      </ul>
+    </div>
   </div>
   {caption && <p class="caption">{caption}</p>}
   <p class="hint">Click a row to pick the query token.</p>
@@ -108,7 +115,7 @@ const config = JSON.stringify({ n, masks: masks.map((m) => m.label) });
         grids[this.m].querySelectorAll('.picked').forEach((c) => c.classList.remove('picked'));
         cells.forEach((c) => c.classList.add('picked'));
         const reads = cells.filter((c) => c.classList.contains('ok')).length;
-        readout.textContent = `${cfg.masks[this.m]}: token ${this.q + 1} reads ${reads} of ${this.q + 1} tokens up to itself.`;
+        readout.textContent = `Query token ${this.q + 1} reads ${reads} of the ${this.q + 1} tokens up to itself.`;
       };
       this.querySelector('.tabs')?.addEventListener('click', (e) => {
         const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mask]');
@@ -173,6 +180,10 @@ const config = JSON.stringify({ n, masks: masks.map((m) => m.label) });
     font-size: 9px;
     fill: var(--ink-faint);
   }
+  /* SVG ignores the hidden attribute in some engines, so hide inactive masks explicitly. */
+  g.grid[hidden] {
+    display: none;
+  }
   .cell {
     fill: var(--paper);
     stroke: var(--rule-soft);
@@ -190,11 +201,45 @@ const config = JSON.stringify({ n, masks: masks.map((m) => m.label) });
     stroke-width: 1.5;
     pointer-events: none;
   }
-  .readout {
+  .side {
     flex: 1 1 12rem;
+    display: grid;
+    gap: 0.8rem;
+  }
+  .readout {
     margin: 0;
-    font-size: var(--step--1);
+    font-size: var(--step-0);
     color: var(--ink);
+  }
+  .legend {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--step--1);
+    color: var(--ink-soft);
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .legend i {
+    flex: none;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 2px;
+    border: 1px solid var(--rule-soft);
+    background: var(--paper);
+  }
+  .legend .k-read {
+    background: var(--role-cache);
+    border-color: var(--role-cache);
+  }
+  .legend .k-ok {
+    background: var(--role-cache-wash);
+    border-color: var(--role-cache);
   }
   .caption,
   .hint {
