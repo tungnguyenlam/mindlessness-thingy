@@ -4,7 +4,8 @@
 // dense FFN = weight, conv = op, Mamba = activation). `mini` fits in a table cell.
 // The full strip shows the pattern's structure (src/lib/models/pattern.mjs): a repeating block or
 // a few runs get a small gap between them, and a ruler under the cells numbers the layers, so a
-// 60- to 90-layer stack reads without counting cells.
+// 60- to 90-layer stack reads without counting cells. Its size is in rem (the root is 17px up to
+// laptop widths), so on big screens it grows with the type around it.
 // restorable: none, static SVG.
 import { parsePattern } from '../../lib/models/data.mjs';
 import { SUBLAYERS } from '../../lib/models/fields.mjs';
@@ -39,7 +40,13 @@ const name = (c: string) => (c === 'A' && attentionLabel ? attentionLabel : SUBL
 const desc = layers.map((l, i) => `Layer ${i + 1}: ${l.map(name).join(' + ')}`).join('\n');
 ---
 
-<svg class:list={['strip', { mini }]} viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={`${layers.length} layers: ${pattern}`}>
+<svg
+  class:list={['strip', { mini }]}
+  viewBox={`0 0 ${width} ${height}`}
+  width={width}
+  height={height}
+  style={mini ? undefined : `width:${+(width / 17).toFixed(3)}rem;height:auto`}
+  role="img" aria-label={`${layers.length} layers: ${pattern}`}>
   <title>{mini ? `${pattern}\n${desc}` : pattern}</title>
   {
     layers.map((l, i) =>
