@@ -9,7 +9,7 @@ contrasts_with: []
 related: [mha, layer-norm]
 sources: [attention-is-all-you-need, lfm2-report]
 status: draft
-updated: 2026-11-14
+updated: 2026-12-10
 ---
 
 A transformer model is one block, repeated: the original stacks six identical layers, each with two sub-layers <Cite id="attention-is-all-you-need" where="§3.1" />. The whole layer is one idea: run a sub-layer, add its output back onto the stream it was given, and do it twice. Everything a layer changes, it changes in the stream that flows past it.
@@ -24,23 +24,25 @@ A transformer model is one block, repeated: the original stacks six identical la
 
 <ArchDiagram
   title="One layer, two sub-layers, two residual adds"
-  caption="The stream is normalized before each sub-layer, and the dashed edges add the sub-layer's output back onto it. This is the pre-norm order; the original Transformer normalizes after adding instead."
+  caption="Follow the two side paths: each carries the stream around a sub-layer to an Add, so a sub-layer only ever adds a change to the stream. This is the pre-norm order; the original Transformer normalizes after each Add instead."
   blocks={[
     { id: 'x', label: 'Residual stream x', sub: 'T × d', role: 'activation' },
-    { id: 'n1', label: 'LayerNorm', role: 'op', link: 'layer-norm' },
+    { id: 'n1', label: 'LayerNorm', sub: 'T × d', role: 'op', link: 'layer-norm' },
     { id: 'att', label: 'Attention', sub: 'mixes tokens', role: 'op', link: 'mha' },
-    { id: 'n2', label: 'LayerNorm', role: 'op', link: 'layer-norm' },
+    { id: 'add1', label: 'Add', sub: 'x₁: T × d', role: 'op' },
+    { id: 'n2', label: 'LayerNorm', sub: 'T × d', role: 'op', link: 'layer-norm' },
     { id: 'ffn', label: 'Feed-forward', sub: 'd → d_ff → d', role: 'weight' },
-    { id: 'y', label: 'Output stream', sub: 'T × d', role: 'activation' },
+    { id: 'add2', label: 'Add', sub: 'y: T × d', role: 'op' },
   ]}
   edges={[
     { from: 'x', to: 'n1' },
     { from: 'n1', to: 'att' },
-    { from: 'att', to: 'n2' },
+    { from: 'att', to: 'add1' },
+    { from: 'x', to: 'add1', side: 'left', label: 'residual' },
+    { from: 'add1', to: 'n2' },
     { from: 'n2', to: 'ffn' },
-    { from: 'ffn', to: 'y' },
-    { from: 'x', to: 'n2', side: 'left', dashed: true, label: 'residual add' },
-    { from: 'n2', to: 'y', side: 'right', dashed: true, label: 'residual add' },
+    { from: 'ffn', to: 'add2' },
+    { from: 'add1', to: 'add2', side: 'right', label: 'residual' },
   ]}
 />
 
@@ -52,4 +54,33 @@ Attention is the only place tokens exchange information; the feed-forward networ
 
 ## Pre-norm or post-norm
 
-The original paper adds first and normalizes after, writing each sub-layer as $\mathrm{LayerNorm}(x + \mathrm{Sublayer}(x))$ <Cite id="attention-is-all-you-need" where="§3.1" />. The diagram above draws the other order, normalize first, which leaves the residual stream itself unnormalized; models such as LFM2 are built this way <Cite id="lfm2-report" where="§2.2" />. Both orders carry the same tensors through the same maps. Only where the normalization sits changes.
+<ArchDiagram
+  title="Where the norm sits, for one sub-layer"
+  caption="The side edge in each column is the residual path. Compare what travels down it. In post-norm the stream itself passes through LayerNorm after every Add; in pre-norm only the copy the sub-layer reads is normalized, and the stream goes on untouched."
+  blocks={[
+    { id: 'px', label: 'Stream x', sub: 'T × d', role: 'activation', col: 0, row: 0 },
+    { id: 'psub', label: 'Sub-layer', sub: 'attention or FFN', role: 'op', col: 0, row: 1 },
+    { id: 'padd', label: 'Add', sub: 'T × d', role: 'op', col: 0, row: 2 },
+    { id: 'pnorm', label: 'LayerNorm', sub: 'T × d', role: 'op', col: 0, row: 3, link: 'layer-norm' },
+    { id: 'qx', label: 'Stream x', sub: 'T × d', role: 'activation', col: 2, row: 0 },
+    { id: 'qnorm', label: 'LayerNorm', sub: 'T × d', role: 'op', col: 2, row: 1, link: 'layer-norm' },
+    { id: 'qsub', label: 'Sub-layer', sub: 'attention or FFN', role: 'op', col: 2, row: 2 },
+    { id: 'qadd', label: 'Add', sub: 'T × d', role: 'op', col: 2, row: 3 },
+  ]}
+  edges={[
+    { from: 'px', to: 'psub' },
+    { from: 'psub', to: 'padd' },
+    { from: 'px', to: 'padd', side: 'left' },
+    { from: 'padd', to: 'pnorm' },
+    { from: 'qx', to: 'qnorm' },
+    { from: 'qnorm', to: 'qsub' },
+    { from: 'qsub', to: 'qadd' },
+    { from: 'qx', to: 'qadd', side: 'right' },
+  ]}
+  groups={[
+    { label: 'Post-norm (original)', blocks: ['px', 'psub', 'padd', 'pnorm'] },
+    { label: 'Pre-norm', blocks: ['qx', 'qnorm', 'qsub', 'qadd'] },
+  ]}
+/>
+
+The original paper adds first and normalizes after, writing each sub-layer as $\mathrm{LayerNorm}(x + \mathrm{Sublayer}(x))$ <Cite id="attention-is-all-you-need" where="§3.1" />. The block diagram draws the other order, normalize first, which leaves the residual stream itself unnormalized; models such as LFM2 are built this way <Cite id="lfm2-report" where="§2.2" />. Both orders carry the same tensors through the same maps. Only where the normalization sits changes.
