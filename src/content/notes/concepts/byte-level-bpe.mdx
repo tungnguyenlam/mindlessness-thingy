@@ -9,7 +9,7 @@ contrasts_with: []
 related: [deepseek-v3-tokenizer, lfm2-tokenizer, lfm2-5-128k-tokenizer]
 sources: [sennrich-bpe-paper, gpt2-paper, deepseek-v3-report, lfm2-report, deepseek-v3-tokenizer, deepseek-v2-tokenizer]
 status: draft
-updated: 2026-10-17
+updated: 2026-12-10
 ---
 
 A language model never reads text. It reads integer ids, one per token, each picking a row of the embedding table. The tokenizer decides where tokens begin and end, which fixes what a sentence costs, which languages are cheap and what the model sees inside a number. DeepSeek and LFM both use byte-level BPE <Cite id="deepseek-v3-report" where="§4.1" /> <Cite id="lfm2-report" where="§2.2" />.
@@ -22,20 +22,19 @@ Read it top to bottom. The pre-tokenizer cuts the text into pieces with a regula
 
 ## How the merges are learned
 
-<Stepper title="Learning merge rules on a toy corpus">
-  <Step title="Start from bytes">
-    Every word in the training text is written as its bytes. The starting vocabulary is the 256 possible byte values, so nothing is ever out of vocabulary.
-  </Step>
-  <Step title="Count adjacent pairs">
-    Count every pair of neighbouring symbols across the corpus. In a corpus full of "lower", "lowest" and "newer", the pair `e r` is frequent.
-  </Step>
-  <Step title="Merge the most frequent pair">
-    Add `er` to the vocabulary as a new symbol and rewrite the corpus with it. Record the rule: merge `e` + `r`.
-  </Step>
-  <Step title="Repeat until the vocabulary is full">
-    Count again, merge again. After enough rounds, frequent words like `Ġthe` are a single token and rare words stay split into pieces. Encoding new text replays the recorded merges in the order they were learned.
-  </Step>
-</Stepper>
+<Scene
+  name="bpe-merges"
+  title="Learning merge rules on a toy corpus"
+  caption="Four words with their counts. Watch the pair-count bars: the top pair is merged everywhere, which changes the counts for the next round, and the last beat encodes a word the corpus never contained by replaying the rules."
+/>
+
+<Words>
+
+Every word in the training text starts as its bytes. The starting vocabulary is the 256 possible byte values, so nothing is ever out of vocabulary. Training counts every pair of neighbouring symbols across the corpus, weighted by how often each word occurs, adds the most frequent pair to the vocabulary as a new symbol and rewrites the corpus with it.
+
+Then it counts again and merges again. After enough rounds, frequent words like `Ġthe` are a single token and rare words stay split into pieces. Encoding new text replays the recorded merges in the order they were learned, so a word the corpus never contained still splits into known pieces.
+
+</Words>
 
 BPE as a subword method comes from machine translation <Cite id="sennrich-bpe-paper" />. GPT-2 ran it on bytes instead of Unicode characters, which keeps the base vocabulary at 256 symbols and makes every string encodable. It also blocked merges across character categories, so a word and the punctuation after it don't fuse into one token <Cite id="gpt2-paper" where="§2.2" />. That second job is what modern pre-tokenizer regexes do.
 
@@ -49,4 +48,6 @@ Each model's tokenizer note lists its rules in order: [[deepseek-v3-tokenizer]],
 
 ## Ids, special tokens and embedding rows
 
-After the merges, a tokenizer adds special tokens that no text can produce: begin and end of sequence, chat turn markers, tool-call markers, fill-in-the-middle markers. Each one has its own id and embedding row. The embedding table is often larger than the number of ids, padded to a round size, so some rows are never used. The tokenizer card in each model note shows both numbers.
+<Tokenizer model="deepseek-v3" />
+
+After the merges, a tokenizer adds special tokens that no text can produce: begin and end of sequence, chat turn markers, tool-call markers, fill-in-the-middle markers. Each one has its own id and embedding row. The embedding table is often larger than the number of ids, padded to a round size, so some rows are never used. The card above shows both numbers for DeepSeek-V3, and the tokenizer card in each model note does the same.
