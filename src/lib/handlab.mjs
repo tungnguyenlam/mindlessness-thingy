@@ -61,6 +61,25 @@ export const FLEX_AXES = JOINTS.map((_, j) => {
   return norm(cross(d, f === 'thumb' ? norm([-0.85, 0, 0.55]) : [0, 0, 1]));
 });
 
+/** Each joint's own frame at rest, as three unit vectors: twist (along the bone, pointing back),
+ * spread (out of the back of the hand) and bend (the curl axis). Defined by this toy hand. */
+export const JOINT_FRAMES = JOINTS.map((_, j) => {
+  let along = [0, 1, 0];
+  if (j > 0) {
+    const f = FINGERS[Math.floor((j - 1) / 3)];
+    const i = (j - 1) % 3;
+    along = norm(sub(REST[f][i + 1], REST[f][i]));
+  }
+  const bend = FLEX_AXES[j];
+  const twist = mul(along, -1);
+  return [twist, cross(bend, twist), bend];
+});
+/** [twist, spread, bend] angles of joint j, and back to the axis-angle vector θ stores. */
+export const toFrame = (j, v) => JOINT_FRAMES[j].map((axis) => dot(axis, v));
+export const fromFrame = (j, a) => [0, 1, 2].map((d) => a.reduce((s, x, i) => s + x * JOINT_FRAMES[j][i][d], 0));
+/** A joint's three frame axes after posing (G from keypoints()). */
+export const posedFrame = (G, j) => JOINT_FRAMES[j].map((axis) => rot(G[j].R, axis));
+
 // ---- the template mesh: a smooth union of tapered capsules, meshed with surface nets ----
 function capsule(p, a, b, ra, rb, zs = 1) {
   const px = p[0] - a[0], py = p[1] - a[1], pz = (p[2] - a[2]) * zs;
@@ -95,7 +114,7 @@ const handSdf = (p) => {
   const palm = palmSdf(p);
   let d = Infinity;
   for (const f of FINGERS) d = Math.min(d, smin(palm, fingerSdf(p, f), f === 'thumb' ? 0.7 : 0.4));
-  return d;
+  return Math.max(d, -2.3 - p[1]); // the wrist is cut flat, like MANO's open end
 };
 
 function surfaceNets(sdf, lo, hi, h) {
@@ -155,6 +174,91 @@ function surfaceNets(sdf, lo, hi, h) {
   return { verts, tris };
 }
 
+// ---- fewer, bigger faces: collapse the edges that change the shape least (quadric error) ----
+function decimate(verts, tris, target) {
+  const pos = verts.slice();
+  const faces = [];
+  for (let t = 0; t < tris.length; t += 3) faces.push([tris[t], tris[t + 1], tris[t + 2]]);
+  const of = pos.map(() => new Set());
+  faces.forEach((f, i) => f.forEach((v) => of[v].add(i)));
+  const Q = pos.map(() => new Float64Array(10));
+  for (const [a, b, c] of faces) {
+    const m = cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]));
+    const area = len(m);
+    if (area < 1e-9) continue;
+    const u = mul(m, 1 / area);
+    const p = [u[0], u[1], u[2], -dot(u, pos[a])];
+    let k = 0;
+    for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++, k++) for (const v of [a, b, c]) Q[v][k] += area * p[i] * p[j];
+  }
+  const cost = (q, [x, y, z]) =>
+    q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9];
+  const neighbours = (v) => {
+    const out = new Set();
+    for (const i of of[v]) for (const u of faces[i]) if (u !== v) out.add(u);
+    return out;
+  };
+  const gone = new Uint8Array(pos.length);
+  const best = (a, b) => {
+    const q = Q[a].map((x, i) => x + Q[b][i]);
+    const mid = mul(add(pos[a], pos[b]), 0.5);
+    const long = len(sub(pos[a], pos[b]));
+    // a small pull towards short edges keeps the triangles evenly sized
+    const [c, p] = [mid, pos[a], pos[b]].map((p) => [cost(q, p), p]).sort((x, y) => x[0] - y[0])[0];
+    return { a, b, q, p, c: Math.max(0, c) + 0.012 * long ** 4 };
+  };
+  let alive = pos.length;
+  while (alive > target) {
+    const edges = [];
+    pos.forEach((_, a) => {
+      if (!gone[a]) for (const b of neighbours(a)) if (b > a) edges.push(best(a, b));
+    });
+    edges.sort((x, y) => x.c - y.c);
+    const touched = new Uint8Array(pos.length);
+    let done = 0;
+    for (const { a, b, q, p } of edges) {
+      if (alive <= target || done > edges.length * 0.04) break;
+      if (touched[a] || touched[b]) continue;
+      const na = neighbours(a), nb = neighbours(b);
+      if ([...na].filter((v) => nb.has(v)).length !== 2) continue; // would pinch the surface
+      // no triangle may flip over
+      const flips = [...of[a], ...of[b]].some((i) => {
+        const f = faces[i];
+        if (f.includes(a) && f.includes(b)) return false;
+        const old = f.map((v) => pos[v]);
+        const now = f.map((v) => (v === a || v === b ? p : pos[v]));
+        const m = (t) => cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        return dot(norm(m(old)), norm(m(now))) < 0.25;
+      });
+      if (flips) continue;
+      pos[a] = p;
+      Q[a] = q;
+      for (const i of of[b]) {
+        const f = faces[i];
+        if (f.includes(a)) {
+          f.forEach((v) => v !== b && of[v].delete(i));
+          faces[i] = [];
+        } else {
+          f[f.indexOf(b)] = a;
+          of[a].add(i);
+        }
+      }
+      of[b].clear();
+      gone[b] = 1;
+      for (const v of [a, b, ...na, ...nb]) touched[v] = 1;
+      alive--;
+      done++;
+    }
+    if (!done) break;
+  }
+  const index = new Int32Array(pos.length).fill(-1);
+  const out = [];
+  pos.forEach((p, v) => {
+    if (!gone[v] && of[v].size) index[v] = out.push(p) - 1;
+  });
+  return { verts: out, tris: faces.flatMap((f) => f.map((v) => index[v])) };
+}
+
 // ---- skin weights: smooth hand-over from one bone to the next along each finger ----
 const BLEND = { finger: [0.85, 0.6, 0.5], thumb: [1.2, 0.8, 0.55] };
 
@@ -178,17 +282,17 @@ let cached = null;
 /** Template mesh, skin weights and where each vertex sits along its finger. Built once per page. */
 export function buildHand() {
   if (cached) return cached;
-  const { verts, tris } = surfaceNets(handSdf, [-6.4, -4.8, -2.5], [8.2, 18.2, 3.1], 0.34);
-  // one round of neighbour averaging takes the grid steps out of the surface
-  const near = verts.map(() => []);
-  for (let t = 0; t < tris.length; t += 3)
-    for (let k = 0; k < 3; k++) near[tris[t + k]].push(tris[t + ((k + 1) % 3)], tris[t + ((k + 2) % 3)]);
-  const raw = verts.slice();
-  raw.forEach((p, v) => {
-    if (!near[v].length) return;
-    const avg = near[v].reduce((a, i) => add(a, raw[i]), [0, 0, 0]);
-    verts[v] = add(mul(p, 0.4), mul(avg, 0.6 / near[v].length));
-  });
+  const dense = surfaceNets(handSdf, [-6.4, -4.8, -2.5], [8.2, 18.2, 3.1], 0.34);
+  // one round of neighbour averaging takes the grid steps out of the surface, then thin it to the
+  // number of vertices MANO has
+  const average = (list, faces, keep) => {
+    const near = list.map(() => []);
+    for (let t = 0; t < faces.length; t += 3)
+      for (let k = 0; k < 3; k++) near[faces[t + k]].push(faces[t + ((k + 1) % 3)], faces[t + ((k + 2) % 3)]);
+    return { near, moved: list.map((p, v) => (near[v].length && keep(p) ? add(mul(p, 0.4), mul(near[v].reduce((s, i) => add(s, list[i]), [0, 0, 0]), 0.6 / near[v].length)) : p)) };
+  };
+  const { verts, tris } = decimate(average(dense.verts, dense.tris, (p) => p[1] > -1.9).moved, dense.tris, 778);
+  const { near } = average(verts, tris, () => false);
   const n = verts.length;
   const T = new Float32Array(n * 3);
   const chain = new Uint8Array(n); // which finger the vertex belongs to
@@ -227,7 +331,7 @@ export function buildHand() {
     for (let k = 0; k < 4; k++) row[k === 0 ? 0 : 1 + chain[v] * 3 + k - 1] += W[v * 4 + k];
     return row;
   });
-  for (let pass = 0; pass < 4; pass++)
+  for (let pass = 0; pass < 2; pass++)
     full = full.map((row, v) => {
       const out = row.map((x) => x * 0.4);
       for (const i of near[v]) for (let j = 0; j < 16; j++) out[j] += (0.6 * full[i][j]) / near[v].length;

@@ -1,13 +1,16 @@
 ---
 // A 3D hand you can control, laid out like MANO's inputs (toy hand: src/lib/handlab.mjs).
 //   view="control"  pose it by dragging, gestures or sliders; the 48 θ and 10 β numbers update live
+//   view="frames"   one finger bending, spreading and twisting, with its three joint frames
 //   view="pipeline" template → shape offsets → pose corrections → skinning, one stage at a time
 //   view="synergy"  rebuild a pose from k PCA numbers and see what is lost
 import { JOINTS, FINGERS, BETA_NAMES, GESTURES } from '../../lib/handlab.mjs';
 
+const AXES = ['twist', 'spread', 'bend'];
+
 interface Props {
   title: string;
-  view?: 'control' | 'pipeline' | 'synergy';
+  view?: 'control' | 'frames' | 'pipeline' | 'synergy';
   caption?: string;
 }
 const { title, view = 'control', caption } = Astro.props;
@@ -38,13 +41,14 @@ const stages = [
             <p class="hl-hint">Drag a finger to bend it. Drag empty space to look around. Tap a dot to pick a joint; pick the wrist to rotate the whole hand.</p>
             <div class="hl-row">
               <div class="hl-segs" role="group" aria-label="How to draw the hand">
-                <button type="button" data-look="surface" aria-pressed="true">Surface</button>
-                <button type="button" data-look="skeleton" aria-pressed="false">Skeleton</button>
+                <button type="button" data-look="frames" aria-pressed="true">Joint frames</button>
+                <button type="button" data-look="surface" aria-pressed="false">Solid</button>
                 <button type="button" data-look="weights" aria-pressed="false">Skin weights</button>
               </div>
               <button type="button" class="hl-plain" data-action="home">Reset view</button>
               <button type="button" class="hl-plain" data-action="play">Play gestures</button>
             </div>
+            <p class="hl-hint hl-axes" data-axes-key>{AXES.map((a) => <span><i class={a}></i>{a}</span>)}</p>
             <p class="hl-hint" data-weights-key hidden><i class="hl-ramp"></i> Purple shows how strongly each vertex follows the picked joint.</p>
           </div>
           <div class="hl-side">
@@ -62,9 +66,9 @@ const stages = [
               <select data-joint-select aria-label="Joint">
                 {JOINTS.map((j, i) => <option value={i} selected={i === 4}>{i} · {j.replace('pinky', 'little')}</option>)}
               </select>
-              {['x', 'y', 'z'].map((name, d) => (
-                <label class="hl-slide">
-                  <span data-axis-name={d}>{name}</span>
+              {AXES.map((name, d) => (
+                <label class="hl-slide hl-axes">
+                  <span><i class={name}></i>{name}</span>
                   <input type="range" min="-2.2" max="2.2" step="0.01" value="0" data-axis={d} />
                   <output data-axis-out={d}>0.00</output>
                 </label>
@@ -112,6 +116,28 @@ const stages = [
             <textarea data-json rows="4" spellcheck="false" aria-label="Pose as JSON" placeholder={'{"global_orient": [0, 0, 0], "hand_pose": [45 numbers], "betas": [10 numbers]}'}></textarea>
             <button type="button" class="hl-plain" data-action="load">Pose the hand</button>
           </details>
+        </div>
+      </>
+    )}
+
+    {view === 'frames' && (
+      <>
+        <div class="hl-gestures" role="group" aria-label="Finger">
+          {['index', 'middle', 'ring', 'pinky', 'thumb'].map((x) => <button type="button" data-finger={x} aria-pressed={x === 'index' ? 'true' : 'false'}>{x === 'pinky' ? 'little' : x}</button>)}
+        </div>
+        <div class="hl-tour">
+          <canvas class="hl-canvas" data-canvas="main" role="img" aria-label="One finger moving, with the frame of each of its joints. Drag to turn the hand."></canvas>
+          <div>
+            <table class="hl-table">
+              <thead><tr><th>joint</th>{AXES.map((a) => <th class="hl-axes"><i class={a}></i>{a}</th>)}</tr></thead>
+              <tbody>{[0, 1, 2].map((r) => <tr><th data-row={r}></th>{AXES.map((_, c) => <td data-num={r * 3 + c}>0.00</td>)}</tr>)}</tbody>
+            </table>
+            <p class="hl-say" aria-live="polite" data-say></p>
+            <div class="hl-row">
+              <button type="button" class="hl-plain" data-action="play">Play</button>
+              <span class="hl-dots">{[0, 1, 2, 3, 4].map((i) => <button type="button" data-beat={i} aria-label={`Step ${i + 1} of 5`}></button>)}</span>
+            </div>
+          </div>
         </div>
       </>
     )}
@@ -183,15 +209,15 @@ const stages = [
   .hand-fig { margin: 2rem 0; width: min(100%, var(--wide)); }
   .hand-fig figcaption { margin-top: 0.55rem; font-family: var(--font-ui); font-size: var(--step--1); color: var(--ink-soft); }
   .hl { display: block; background: var(--paper-raised); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); padding: 1rem; font-family: var(--font-ui); color: var(--ink); container-type: inline-size; }
-  .hl[data-view='pipeline'], .hl[data-view='synergy'] { max-width: var(--mid); }
+  .hl[data-view='frames'], .hl[data-view='pipeline'], .hl[data-view='synergy'] { max-width: var(--mid); }
   .hl-title { margin: 0 0 0.7rem; font-weight: 600; }
   .hl button, .hl select, .hl textarea { font-family: var(--font-ui); font-size: var(--step--1); color: var(--ink); }
   .hl button { cursor: pointer; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-block); padding: 0.3rem 0.6rem; line-height: 1.25; }
   .hl button:hover { border-color: var(--ink-soft); }
   .hl button[aria-pressed='true'] { background: var(--role-activation); border-color: var(--role-activation); color: #fff; }
   .hl-gestures { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.7rem; }
-  .hl-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
-  .hl-canvas { display: block; width: 100%; aspect-ratio: 4 / 5; touch-action: none; cursor: grab; border-radius: var(--radius-block); background: radial-gradient(ellipse at 50% 45%, #fff 0%, var(--paper) 75%); border: 1px solid var(--rule-soft); }
+  .hl-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+  .hl-canvas { display: block; width: 100%; aspect-ratio: 4 / 5; touch-action: none; cursor: grab; border-radius: var(--radius-block); background: #fff; border: 1px solid var(--rule-soft); }
   .hl-canvas.is-dragging { cursor: grabbing; }
   .hl-canvas.is-finger { cursor: ns-resize; }
   .hl-solo { max-width: 26rem; margin: 0 auto; }
@@ -226,8 +252,21 @@ const stages = [
   .hl-say { margin: 0.6rem 0 0; min-height: 3em; text-align: center; }
   .hl-check { display: flex; gap: 0.35rem; align-items: center; font-size: var(--step--1); }
   .hl-key { display: flex; gap: 0.35rem; align-items: center; font-size: var(--step--1); color: var(--ink-soft); }
-  .hl-ramp { display: inline-block; width: 2.4rem; height: 0.7rem; border-radius: 2px; background: linear-gradient(90deg, #aebdea, var(--role-weight)); }
-  .hl-ramp.is-error { width: 1.6rem; background: linear-gradient(90deg, #aebdea, var(--series-bias)); }
+  .hl-ramp { display: inline-block; width: 2.4rem; height: 0.7rem; border-radius: 2px; background: linear-gradient(90deg, #d4d4d8, var(--role-weight)); }
+  .hl-ramp.is-error { width: 1.6rem; background: linear-gradient(90deg, #d4d4d8, var(--series-bias)); }
+  .hl-axes i { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: -1px; }
+  p.hl-axes:not([hidden]) { display: flex; gap: 0.9rem; }
+  .hl-axes i.twist { background: #c8323c; }
+  .hl-axes i.spread { background: #d9ad00; }
+  .hl-axes i.bend { background: #2436b0; }
+  .hl-tour { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 0.9rem; align-items: center; }
+  .hl-table { width: 100%; border-collapse: collapse; font-size: var(--step--1); }
+  .hl-table th { text-align: left; font-weight: 500; padding: 0.2rem 0.3rem; white-space: nowrap; }
+  .hl-table td { font-family: var(--font-mono); text-align: right; padding: 0.2rem 0.3rem; border-top: 1px solid var(--rule-soft); }
+  .hl-table td.is-on { background: var(--role-activation-wash); }
+  .hl-dots { display: flex; gap: 0.35rem; }
+  .hl .hl-dots button { width: 0.8rem; height: 0.8rem; padding: 0; border-radius: 50%; border: 0; background: var(--rule); }
+  .hl .hl-dots button[aria-current='step'] { background: var(--ink); }
   .hl-sign i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; margin: 0 0.25rem 0 0.7rem; vertical-align: -1px; background: var(--paper); border: 1px solid var(--rule); }
   .hl-sign i.neg { margin-left: 0; background: var(--series-bias); }
   .hl-sign i.pos { background: var(--role-activation); }
@@ -241,7 +280,7 @@ const stages = [
   .hl-curve :global(line) { stroke: var(--rule); }
   .hl-curve :global(circle) { fill: var(--ink); }
   @container (max-width: 35rem) {
-    .hl-body, .hl-split { grid-template-columns: minmax(0, 1fr); }
+    .hl-body, .hl-split, .hl-tour { grid-template-columns: minmax(0, 1fr); }
     .hl-formula { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hl-group { font-size: 0.6rem; letter-spacing: -0.02em; }
     .hl-theta { grid-template-columns: 0.7rem repeat(16, minmax(0.95rem, 1fr)); gap: 1px; }
@@ -250,15 +289,24 @@ const stages = [
 
 <script>
   import * as H from '../../lib/handlab.mjs';
-  import { camera, drawMesh } from '../../lib/handrender.mjs';
+  import { camera, drawMesh, drawArrow, drawGizmo } from '../../lib/handrender.mjs';
 
   type Vec = number[];
-  const BASE = [158, 176, 232];
+  const BASE = [198, 198, 204]; // pale, like a plaster hand
+  const AXIS = ['#c8323c', '#d9ad00', '#2436b0']; // twist, spread, bend
+  // the finger tour: [twist, spread, bend] of each of the finger's three joints, one beat each
+  const TOUR = [
+    { say: 'Straight. All nine numbers of this finger are zero.', a: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    { say: 'Bend the first joint only. The two joints further out ride along; their numbers stay zero.', a: [0, 0, 1.3, 0, 0, 0, 0, 0, 0] },
+    { say: 'Now bend all three, each about its own blue axis. The frames turn with the bones.', a: [0, 0, 1.2, 0, 0, 1.4, 0, 0, 1] },
+    { say: 'Spread: the first joint turns about its yellow axis, sideways in the plane of the palm.', a: [0, 0.45, 0, 0, 0, 0, 0, 0, 0] },
+    { say: 'Twist: turning about the red axis, along the bone. A real finger barely does this.', a: [0.9, 0, 0.5, 0, 0, 0.7, 0, 0, 0.4] },
+  ];
   const MOVED = [123, 79, 214]; // --role-weight: learned offsets and weights
   const OFF = [224, 102, 47];
   const GREY = [196, 204, 216];
   const SHOWN = ['thumb', 'index', 'middle', 'ring', 'pinky']; // the order pose() takes
-  const HOME: Record<string, { yaw: number; pitch: number; zoom?: number }> = { control: { yaw: 0.3, pitch: 0.14 }, pipeline: { yaw: 2.05, pitch: 0.16, zoom: 0.9 }, synergy: { yaw: 0.25, pitch: 0.1 } };
+  const HOME: Record<string, { yaw: number; pitch: number; zoom?: number }> = { control: { yaw: 0.3, pitch: 0.14 }, frames: { yaw: -0.95, pitch: 0.38, zoom: 1.05 }, pipeline: { yaw: 2.05, pitch: 0.16, zoom: 0.9 }, synergy: { yaw: 0.25, pitch: 0.1 } };
   const PIPE_BETA = [1.1, 0.5, 1.2, 1, 0, 0, 0.8, 0, 0, 0];
   const PIPE_THETA = H.pose({ curl: [0.3, 0.95, 0.8, 0.65, 0.5], thumb: [0.3, 0] });
   const SAY = [
@@ -278,7 +326,9 @@ const stages = [
     cam: { yaw: number; pitch: number; zoom?: number } = { yaw: 0, pitch: 0 };
     theta: Vec = [];
     beta: Vec = new Array(10).fill(0);
-    look = 'surface';
+    look = 'frames';
+    finger = 'index';
+    beat = 0;
     joint = 4;
     stage = 3;
     stageT = 1;
@@ -292,6 +342,7 @@ const stages = [
     frame = 0;
     last = 0;
     clock = 0;
+    spin = 0;
     gestureAt = 0;
     gesture = '';
     tween: { from: Vec; to: Vec; t: number } | null = null;
@@ -308,10 +359,10 @@ const stages = [
     }
     snapshot() {
       if (!this.touched && !this.querySelector('details[open]')) return null;
-      const { beta, look, joint, stage, corr, target, k, coeffs, gesture } = this;
+      const { beta, look, joint, stage, corr, target, k, coeffs, gesture, finger, beat } = this;
       const theta = this.tween?.to ?? this.theta; // a gesture still under way counts as reached
       const open = this.$$<HTMLDetailsElement>('details').map((d) => (d as HTMLDetailsElement).open);
-      return { open, gesture, cam: { ...this.cam }, theta: [...theta], beta: [...beta], look, joint, stage, corr, target, k, coeffs: coeffs && [...coeffs] };
+      return { open, gesture, finger, beat, cam: { ...this.cam }, theta: [...theta], beta: [...beta], look, joint, stage, corr, target, k, coeffs: coeffs && [...coeffs] };
     }
     restore(state: unknown) {
       if (!state || typeof state !== 'object') return;
@@ -320,6 +371,7 @@ const stages = [
       if (rest.theta?.length !== 48 || rest.beta?.length !== 10) return;
       Object.assign(this, rest);
       if (this.view === 'synergy') this.theta = this.rebuilt();
+      if (this.view === 'frames') this.theta = this.tourPose(this.beat);
       this.$$<HTMLDetailsElement>('details').forEach((d, i) => ((d as HTMLDetailsElement).open = !!open[i]));
       this.stageT = 1;
       this.touched = true;
@@ -340,6 +392,7 @@ const stages = [
       this.hand = H.buildHand();
       this.playing = !still() && this.view !== 'synergy';
       if (this.view === 'control') this.mark('relaxed');
+      if (this.view === 'frames' && !this.playing) this.beat = 2; // settled page: the bent finger
       if (this.view === 'pipeline' && this.playing) {
         this.stage = 0;
         this.stageT = 1;
@@ -351,6 +404,7 @@ const stages = [
       new ResizeObserver(() => this.draw()).observe(this);
       if (this.view === 'control') this.bindControl();
       if (this.view === 'pipeline') this.bindPipeline();
+      if (this.view === 'frames') this.bindTour();
       if (this.view === 'synergy') this.bindSynergy();
       this.$$<HTMLCanvasElement>('canvas').forEach((c) => this.bindCanvas(c));
       this.sync();
@@ -382,7 +436,13 @@ const stages = [
         if (this.tween.t === 1) this.tween = null;
         this.readout();
       }
+      if (this.view === 'frames' && this.playing) {
+        this.clock += dt;
+        if (this.clock > 3200) this.toBeat((this.beat + 1) % TOUR.length);
+      }
       if (this.playing && this.view === 'control') {
+        this.spin += dt;
+        this.cam.yaw = HOME.control.yaw + 0.55 * Math.sin(this.spin / 2600); // a slow look around
         this.clock += dt;
         if (this.clock > 1900) {
           this.clock = 0;
@@ -417,7 +477,7 @@ const stages = [
       }
       return c.getContext('2d')!;
     }
-    paint(canvas: HTMLCanvasElement, theta: Vec, beta: Vec, opts: { look?: string; marks?: boolean; against?: Vec } = {}) {
+    paint(canvas: HTMLCanvasElement, theta: Vec, beta: Vec, opts: { look?: string; marks?: boolean; against?: Vec; frames?: { joints: number[]; size: number; strong: number }; gizmo?: boolean } = {}) {
       if (!canvas.clientWidth) return;
       const ctx = this.fit(canvas);
       const cam = camera(this.cam, canvas.width, canvas.height);
@@ -439,8 +499,11 @@ const stages = [
         const want = H.skin(this.hand, shaped.map((x, i) => x + fix[i]), H.keypoints(opts.against, beta).G);
         colors = (v) => mix(BASE, OFF, Math.min(1, Math.hypot(verts[v * 3] - want[v * 3], verts[v * 3 + 1] - want[v * 3 + 1], verts[v * 3 + 2] - want[v * 3 + 2]) / 1.4));
       }
-      drawMesh(ctx, cam, verts, this.hand.tris, colors, look === 'skeleton' ? 0.3 : 1);
-      this.bones(ctx, cam, kp, look === 'skeleton', !!opts.marks, theta);
+      drawMesh(ctx, cam, verts, this.hand.tris, colors, look === 'frames');
+      const u = canvas.width / (canvas.clientWidth || canvas.width);
+      if (opts.frames) this.frames(ctx, cam, kp, opts.frames, u);
+      this.bones(ctx, cam, kp, false, !!opts.marks, theta);
+      if (opts.gizmo) drawGizmo(ctx, cam, u);
       if (opts.against) {
         const want = H.keypoints(opts.against, beta);
         const to = [...kp.joints, ...kp.tips].map(cam.project);
@@ -457,6 +520,18 @@ const stages = [
           ctx.stroke();
         });
       }
+    }
+    /** Three arrows at each listed joint: its twist, spread and bend axes after posing. */
+    frames(ctx: CanvasRenderingContext2D, cam: ReturnType<typeof camera>, kp: ReturnType<typeof H.keypoints>, { joints, size, strong }: { joints: number[]; size: number; strong: number }, u: number) {
+      const arrows: { from: Vec; to: Vec; colour: string; width: number }[] = [];
+      for (const j of joints) {
+        const o = kp.joints[j];
+        const big = j === strong ? 1.35 : 1;
+        H.posedFrame(kp.G, j).forEach((axis: Vec, i: number) => {
+          arrows.push({ from: cam.project(o), to: cam.project(o.map((x: number, d: number) => x + axis[d] * size * big)), colour: AXIS[i], width: 2.2 * u * big });
+        });
+      }
+      arrows.sort((a, b) => a.to[2] - b.to[2]).forEach((a) => drawArrow(ctx, a.from, a.to, a.colour, a.width));
     }
     bones(ctx: CanvasRenderingContext2D, cam: ReturnType<typeof camera>, kp: ReturnType<typeof H.keypoints>, full: boolean, marks: boolean, theta: Vec) {
       if (!full && !marks) return;
@@ -486,7 +561,7 @@ const stages = [
         ctx.strokeStyle = stroke;
         ctx.stroke();
       };
-      J.forEach((p, j) => dot(p, full ? 4.5 : 3.2, '#fff'));
+      J.forEach((p, j) => dot(p, full ? 4.5 : 2.4, '#fff'));
       T.forEach((p) => dot(p, full ? 3.5 : 2.6, '#14213d', '#fff'));
       if (marks) {
         // the picked joint, with the axis its three numbers describe
@@ -494,7 +569,7 @@ const stages = [
         const a = theta.slice(j * 3, j * 3 + 3);
         const angle = Math.hypot(a[0], a[1], a[2]);
         const R = j ? kp.G[H.PARENTS[j]].R : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-        if (angle > 0.02) {
+        if (angle > 0.02 && this.look !== 'frames') {
           const dir = [0, 1, 2].map((r) => (R[r * 3] * a[0] + R[r * 3 + 1] * a[1] + R[r * 3 + 2] * a[2]) / angle);
           const at = (s: number) => cam.project(kp.joints[j].map((x, d) => x + dir[d] * s));
           const p0 = at(0), p1 = at(1.8 + 1.8 * angle); // longer arrow, bigger angle
@@ -518,7 +593,15 @@ const stages = [
     }
 
     render() {
-      if (this.view === 'control') this.paint(this.$<HTMLCanvasElement>('[data-canvas="main"]'), this.theta, this.beta, { look: this.look, marks: true });
+      const main = () => this.$<HTMLCanvasElement>('[data-canvas="main"]');
+      if (this.view === 'control') {
+        const frames = this.look === 'frames' ? { joints: H.JOINTS.map((_: string, j: number) => j), size: 1.5, strong: this.joint } : undefined;
+        this.paint(main(), this.theta, this.beta, { look: this.look, marks: true, frames, gizmo: true });
+      } else if (this.view === 'frames') {
+        const first = 1 + H.FINGERS.indexOf(this.finger) * 3;
+        this.paint(main(), this.theta, this.beta, { look: 'frames', frames: { joints: [first, first + 1, first + 2], size: 2.3, strong: -1 } });
+        this.tourNumbers();
+      }
       else if (this.view === 'pipeline') this.renderPipeline();
       else {
         const target = H.GESTURES[this.target as 'peace'].theta;
@@ -553,7 +636,7 @@ const stages = [
             return mix(BASE, MOVED, Math.min(1, d / scale));
           }
         : () => BASE;
-      drawMesh(ctx, cam, verts, this.hand.tris, colors, s === 0 ? 0.55 : s === 1 ? 0.7 : 1);
+      drawMesh(ctx, cam, verts, this.hand.tris, colors, s < 2);
       this.bones(ctx, cam, kp, s < 2, false, theta);
       if (s === 1) {
         // where the joints were before the shape offsets
@@ -716,7 +799,16 @@ const stages = [
       this.$$<HTMLInputElement>('[data-curl]').forEach((s) =>
         s.addEventListener('input', () => edit(() => this.setFinger(s.dataset.curl!, Number(s.value), this.spreadOf(s.dataset.curl!)))),
       );
-      this.$$<HTMLInputElement>('[data-axis]').forEach((s) => s.addEventListener('input', () => edit(() => (this.theta[this.joint * 3 + Number(s.dataset.axis)] = Number(s.value)))));
+      this.$$<HTMLInputElement>('[data-axis]').forEach((s) =>
+        s.addEventListener('input', () =>
+          edit(() => {
+            const j = this.joint;
+            const local = H.toFrame(j, this.theta.slice(j * 3, j * 3 + 3));
+            local[Number(s.dataset.axis)] = Number(s.value);
+            H.fromFrame(j, local).forEach((x: number, d: number) => (this.theta[j * 3 + d] = x));
+          }),
+        ),
+      );
       this.$$<HTMLInputElement>('[data-beta]').forEach((s) =>
         s.addEventListener('input', () => {
           this.take();
@@ -791,21 +883,74 @@ const stages = [
         b.title = num(v);
       });
       this.$$<HTMLInputElement>('[data-curl]').forEach((s) => (s.value = String(this.curlOf(s.dataset.curl!))));
-      this.$$<HTMLInputElement>('[data-axis]').forEach((s) => (s.value = String(a[Number(s.dataset.axis)])));
-      this.$$('[data-axis-out]').forEach((o) => (o.textContent = num(a[Number(o.dataset.axisOut)])));
+      const local = H.toFrame(j, a);
+      this.$$<HTMLInputElement>('[data-axis]').forEach((s) => (s.value = String(local[Number(s.dataset.axis)])));
+      this.$$('[data-axis-out]').forEach((o) => (o.textContent = num(local[Number(o.dataset.axisOut)])));
       const angle = Math.hypot(a[0], a[1], a[2]);
-      this.$('[data-aa]').textContent = angle < 0.02 ? 'No rotation: this bone stays as in the template.' : `Turns ${Math.round((angle * 180) / Math.PI)}° around the dashed arrow. As a matrix:`;
+      this.$('[data-aa]').textContent = angle < 0.02 ? 'No rotation: this bone stays as in the template.' : `θ stores the same turn as x, y, z in the model\'s axes: ${Math.round((angle * 180) / Math.PI)}° in all. As a matrix:`;
       const R = H.rodrigues(a[0], a[1], a[2]);
       this.$('[data-matrix]').innerHTML = R.map((x: number) => `<span style="background: color-mix(in srgb, ${x >= 0 ? 'var(--role-activation)' : 'var(--series-bias)'} ${Math.round(Math.abs(x) * 30)}%, var(--paper))">${num(x)}</span>`).join('');
-      // x, y, z mean curl, twist, spread only for the four long fingers
-      const long = j >= 1 && j <= 12;
-      this.$$('[data-axis-name]').forEach((s) => {
-        const d = Number(s.dataset.axisName);
-        s.textContent = 'xyz'[d] + (long ? ` · ${['curl', 'twist', 'spread'][d]}` : '');
-      });
       const name = H.JOINTS[j].replace('pinky', 'little');
       const vals = `[${a.map(num).join(', ')}]`;
       this.$('[data-slice]').textContent = j === 0 ? `${name}: global_orient = ${vals}` : `${name}: θ[${j * 3}:${j * 3 + 3}], that is hand_pose[${j * 3 - 3}:${j * 3}] = ${vals}`;
+    }
+
+    // ---------- finger tour ----------
+    tourPose(beat: number) {
+      const theta = new Array(48).fill(0);
+      const first = 1 + H.FINGERS.indexOf(this.finger) * 3;
+      for (let r = 0; r < 3; r++) H.fromFrame(first + r, TOUR[beat].a.slice(r * 3, r * 3 + 3)).forEach((x: number, d: number) => (theta[(first + r) * 3 + d] = x));
+      return theta;
+    }
+    toBeat(beat: number) {
+      this.beat = beat;
+      this.clock = 0;
+      const to = this.tourPose(beat);
+      if (still()) this.theta = to;
+      else this.tween = { from: [...this.theta], to, t: 0 };
+      this.tourText();
+      this.draw();
+    }
+    tourText() {
+      this.$('[data-say]').textContent = TOUR[this.beat].say;
+      this.$$('[data-beat]').forEach((b) => (Number(b.dataset.beat) === this.beat ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
+      this.$$('[data-finger]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.finger === this.finger)));
+      this.$$('[data-row]').forEach((h) => (h.textContent = `${this.finger === 'pinky' ? 'little' : this.finger}${Number(h.dataset.row) + 1}`));
+      this.$('[data-action="play"]').textContent = this.playing ? 'Pause' : 'Play';
+    }
+    tourNumbers() {
+      const first = 1 + H.FINGERS.indexOf(this.finger) * 3;
+      const values = [0, 1, 2].flatMap((r) => H.toFrame(first + r, this.theta.slice((first + r) * 3, (first + r) * 3 + 3)));
+      this.$$('[data-num]').forEach((td) => {
+        const v = values[Number(td.dataset.num)];
+        td.textContent = num(v);
+        td.classList.toggle('is-on', Math.abs(v) > 0.005);
+      });
+    }
+    bindTour() {
+      this.theta = this.tourPose(this.beat);
+      this.$$('[data-finger]').forEach((b) =>
+        b.addEventListener('click', () => {
+          this.touched = true;
+          this.finger = b.dataset.finger!;
+          // the thumb curls across the palm, so look at it from nearer the front
+          this.cam = { ...HOME.frames, yaw: this.finger === 'thumb' ? 0.25 : HOME.frames.yaw };
+          this.theta = new Array(48).fill(0);
+          this.toBeat(this.beat || 2);
+        }),
+      );
+      this.$$('[data-beat]').forEach((b) =>
+        b.addEventListener('click', () => {
+          this.take();
+          this.toBeat(Number(b.dataset.beat));
+        }),
+      );
+      this.$('[data-action="play"]').addEventListener('click', () => {
+        this.playing = !this.playing;
+        this.clock = 3200;
+        this.tourText();
+        this.draw();
+      });
     }
 
     // ---------- pipeline view ----------
@@ -913,6 +1058,7 @@ const stages = [
     sync() {
       if (this.view === 'control') {
         this.$$('[data-look]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.look === this.look)));
+        this.$('[data-axes-key]').hidden = this.look !== 'frames';
         this.mark(this.gesture);
         this.$('[data-weights-key]').hidden = this.look !== 'weights';
         this.$('[data-action="play"]').textContent = this.playing ? 'Pause' : 'Play gestures';
@@ -925,6 +1071,7 @@ const stages = [
         });
         this.readout();
       } else if (this.view === 'pipeline') this.pipelineText();
+      else if (this.view === 'frames') this.tourText();
       else this.synergyText();
       this.draw();
     }

@@ -37,11 +37,15 @@ The input is two vectors. The **pose** $\theta$ says how each joint is turned. T
   ]}
 />
 
-<Scene name="mano-axis-angle" title="Axis-angle, relative to the bone before" />
+<HandLab
+  view="frames"
+  title="One finger: bend, spread, twist"
+  caption="Each joint carries its own three axes. These frames are this toy's; MANO's θ is written in one set of model axes instead."
+/>
 
-Each rotation is **axis-angle**: three numbers that form one arrow. The direction of the arrow is the axis the bone turns around, and its length is the angle in radians. In the first hand it is the dashed arrow.
+Each rotation is **axis-angle**: three numbers that form one arrow. The direction of the arrow is the axis the bone turns around, and its length is the angle in radians. A joint's rotation is relative to the bone before it, so turning one knuckle moves everything further out along that finger.
 
-A joint's rotation is relative to the bone before it. So turning one knuckle moves everything further out along that finger, which is why a few numbers can describe a whole fist.
+The same arrow can be written along any three axes. Written along the joint's own **twist, spread and bend** axes, a curling finger is a single number per joint, which is easier to read and to limit than $x, y, z$.
 
 ## From numbers to mesh
 

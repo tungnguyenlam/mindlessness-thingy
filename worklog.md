@@ -456,3 +456,8 @@ Append-only, one entry per finished task, newest at the bottom. Read with `tail 
 - did: added <HandLab> (control, forward-pass and PCA views over a procedural toy hand), scenes for axis-angle and knuckle collapse, smplx example and pitfall; reviewed by Opus 5.5 and Gemini 4 Neon
 - files: src/components/viz/HandLab.astro src/lib/{handlab,handrender}.mjs src/lib/scenes/mano-*.mjs src/content/notes/concepts/mano.mdx src/content/sources/{hamer-paper,smplx-repo}.yaml
 - open: toy mesh, blend shapes and PCA basis are not MANO's (licensed); toy axis conventions differ; MANO paper PDF not fetched, its numbers kept from the previous note
+
+## 2026-12-10 · feat(mano): see-through 778-vertex hand with joint frames
+- did: restyled HandLab after the manotorch demos the owner shared: faceted glass mesh decimated to 778 vertices with a flat wrist cut, twist/spread/bend frames on every joint, new frames view (finger tour) replacing the 2D axis-angle scene, joint sliders in the joint frame
+- files: src/components/viz/HandLab.astro src/lib/{handlab,handrender}.mjs src/content/notes/concepts/mano.mdx AGENTS.md
+- open: joint frames are this toy hand's definition, not manotorch's or MANO's
