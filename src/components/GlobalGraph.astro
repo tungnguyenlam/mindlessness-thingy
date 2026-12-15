@@ -575,8 +575,12 @@ import { url } from '../lib/url';
     paint-order: stroke;
     stroke: var(--paper-raised);
     stroke-width: 3px;
-    pointer-events: none;
+    pointer-events: all;
     transition: fill calc(5 * var(--f)) var(--ease-fade);
+  }
+  /* Filtered-out nodes stay inert, labels included. */
+  .global-graph :global(svg.filtered .node.dimmed text) {
+    pointer-events: none;
   }
   .global-graph :global(.node.status-stub text) {
     fill: var(--ink-faint);
