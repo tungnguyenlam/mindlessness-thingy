@@ -1,0 +1,8 @@
+title: "Active Learning for Convolutional Neural Networks: A Core-Set Approach"
+short: Core-set paper
+authors: Ozan Sener, Silvio Savarese
+year: 2017
+url: https://arxiv.org/abs/1708.00489
+type: paper
+accessed: 2026-12-15
+notes: "Coreset selection as k-center clustering over embeddings: pick the subset whose points cover the whole dataset with the smallest radius. Introduces the sub-modular greedy approximation."

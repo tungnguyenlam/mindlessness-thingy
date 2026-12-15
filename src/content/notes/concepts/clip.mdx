@@ -1,0 +1,86 @@
+---
+title: "CLIP and SigLIP: one space for images and text"
+kind: concept
+summary: "Two encoders trained so that a matching image and caption land close in one shared space, which turns text-based image search into a nearest-neighbour search."
+domains: [vision, multimodal]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [reranking, hubness]
+sources: [clip-paper, siglip-paper, siglip2-paper]
+status: draft
+updated: 2026-12-15
+---
+
+Finding one image among millions with only a sentence about it looks impossible: a sentence and a picture share no numbers. A retrieval encoder solves this by mapping both into the same vector space, so that a query like "a person falling down" lands close to an image of a fall <Cite id="clip-paper" where="abstract" />. This note explains how training builds that space, what retrieval then costs, and where it breaks.
+
+<ArchDiagram
+  title="Two encoders, one space"
+  caption="The query and the image each become one vector of width d. Training only ever changes the two encoders, and retrieval is then a comparison of the two vectors."
+  blocks={[
+    { id: 'query', label: 'Text query', role: 'op' },
+    { id: 'encT', label: 'Text encoder', sub: 'T → d', role: 'weight' },
+    { id: 'qv', label: 'Query vector', sub: 'q: d', role: 'activation' },
+    { id: 'img', label: 'Image', role: 'op' },
+    { id: 'encI', label: 'Image encoder', sub: 'I → d', role: 'weight' },
+    { id: 'iv', label: 'Image vector', sub: 'g: d', role: 'activation' },
+    { id: 'sim', label: 'Similarity', sub: 'cos(q, g)', role: 'op' },
+  ]}
+  edges={[
+    { from: 'query', to: 'encT' },
+    { from: 'encT', to: 'qv' },
+    { from: 'qv', to: 'sim' },
+    { from: 'img', to: 'encI' },
+    { from: 'encI', to: 'iv' },
+    { from: 'iv', to: 'sim' },
+  ]}
+  frames={[
+    { say: 'The query becomes one vector.', add: ['query', 'encT', 'qv'], flow: ['query>encT'] },
+    { say: 'The image becomes one vector of the same width.', add: ['img', 'encI', 'iv'], flow: ['img>encI'] },
+    { say: 'Training pulls matched pairs together and pushes the rest apart.', add: ['sim'], flow: ['qv>sim', 'iv>sim'], hot: ['sim'] },
+  ]}
+/>
+
+Both encoders are usually transformers, but they need not share weights. What matters is that the query vector $q$ and the image vector $g$ live in the same space $\mathbb{R}^d$, and their cosine similarity is the score retrieval ranks by. CLIP started this family; SigLIP and SigLIP 2 refine its training objective <Cite id="siglip2-paper" where="abstract" />.
+
+## How training builds the space
+
+CLIP trains on (image, caption) pairs scraped from the web: 400 million of them in the original paper <Cite id="clip-paper" where="abstract" />. For a batch of $N$ pairs, with $s_{ij} = \cos(q_i, g_j)$ the similarity of caption $i$ and image $j$, the loss pushes the diagonal (the true pairs) up and everything else down:
+
+$$\mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N} \log \frac{e^{s_{ii}/\tau}}{\sum_{j=1}^{N} e^{s_{ij}/\tau}}$$
+
+The learned temperature $\tau$ sets how sharply near and far are told apart. This form needs the full $N \times N$ similarity matrix in one place, which ties the batch size to memory.
+
+## From softmax to sigmoid
+
+SigLIP replaces the softmax over the whole batch with a per-pair sigmoid: each pair is trained on its own "match or not" decision, with no global view of the similarities <Cite id="siglip-paper" where="abstract" />. The paper reports this scales better as batch size grows <Cite id="siglip-paper" where="abstract" />. SigLIP 2 keeps the objective and adds multilingual training plus objectives for localization and dense features <Cite id="siglip2-paper" where="abstract" />.
+
+## Why retrieval becomes search
+
+The image encoder runs once over the gallery and its vectors are stored in an index. A query needs one text pass, and retrieval is dot products against the index, keeping the top $k$. The model never interacts with a candidate image directly.
+
+<Calc
+  title="What one query costs at search time"
+  inputs={[
+    { id: 'm', label: 'Gallery images M', min: 100, max: 100000, step: 100, value: 10000 },
+    { id: 'd', label: 'Vector width d', min: 64, max: 2048, step: 64, value: 768 },
+  ]}
+  outputs={[
+    { label: 'Dot products per query', expr: 'm', format: 'number', role: 'op' },
+    { label: 'Index size, FP16 (MB)', expr: 'm * d * 2 / 1048576', format: 'number', role: 'cache' },
+  ]}
+  bars
+  note="Example sizes. The image vectors are computed once and reused for every query; only the query pass repeats. This is the whole cost of stage one."
+/>
+
+Cheap as that is, two weaknesses live in the design. One vector per image compresses away detail a model that reads query and image together could use, which is what [[reranking]] restores. And in high dimensions, a few gallery vectors end up near too many queries, which is [[hubness]].
+
+## What it costs
+
+The compressed representation is the price of the cheap search. Everything about an image, from the exact action to small objects, has to survive inside $d$ numbers, and the encoder decides what survives. A query describing something the training captions rarely describe can land equidistant from everything.
+
+The second cost is where the training images come from. Web-scale corpora cover the open world, but a deployment world can look nothing like them: surveillance frames against web photos is one such shift, and the accuracy loss is what [[sim2real]] studies.
+
+<Callout type="pitfall">
+The similarity is only as good as the shared space. A bigger backbone does not help if the two spaces were never aligned; alignment comes from the training objective, not from capacity.
+</Callout>

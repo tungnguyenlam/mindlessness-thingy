@@ -1,0 +1,8 @@
+title: "Cross Modal Retrieval with Querybank Normalisation"
+short: QB-Norm paper
+authors: Stefan Bogolin, Honglu Liu, Yongqiang Xiong, Ioan Croitoru, Yu Jin, Samuel Albanie
+year: 2021
+url: https://arxiv.org/abs/2112.12777
+type: paper
+accessed: 2026-12-15
+notes: Post-processing that estimates how often each gallery point appears in other queries' top lists and down-weights frequent ones; improves zero-shot image-text retrieval without retraining.

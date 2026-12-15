@@ -1,0 +1,8 @@
+title: "Beyond Walking: A Large-Scale Image-Text Benchmark for Text-based Person Anomaly Search"
+short: PAB / CMP paper
+authors: An Yang, Yuxuan Wang, Chuyang Zhu, Ziheng Zheng
+year: 2024
+url: https://arxiv.org/abs/2411.17776
+type: paper
+accessed: 2026-12-15
+notes: PAB benchmark (1,978 anomaly queries, 36,773 gallery images, 107,716 training images from 364 videos) and the CMP baseline (diffusion-augmented contrastive learning). The training data and task AI City 2026 Track 4 builds on; ICCV 2025.

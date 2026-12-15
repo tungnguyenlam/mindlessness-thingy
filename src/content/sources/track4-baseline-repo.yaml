@@ -1,0 +1,7 @@
+title: "aiclub-uit/aicity2026-track4: official leaderboard baseline"
+short: Track 4 baseline repo
+year: 2026
+url: https://github.com/aiclub-uit/aicity2026-track4
+type: repo
+accessed: 2026-12-15
+notes: "The organizers' baseline for Track 4: a multi-VLM ensemble reranker over retrieved candidates; the proposal audits it at roughly 98,900 cross-encoder passes for 1,978 queries."

@@ -1,0 +1,7 @@
+title: "scikit-learn user guide: Probability calibration"
+short: scikit-learn calibration
+year: 2026
+url: https://scikit-learn.org/stable/modules/calibration.html
+type: docs
+accessed: 2026-12-15
+notes: "Platt (sigmoid) calibration: fit a logistic regression on top of a model's scores to turn them into probabilities, keeping the ranking but replacing the scale."

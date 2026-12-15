@@ -1,0 +1,8 @@
+title: "Hubness Reduction with Dual Bank Sinkhorn Normalization for Cross-Modal Retrieval"
+short: DBSN paper
+authors: Zhengxin Pan, Haishuai Wang, Fangyu Wu, Peng Zhang, Jiajun Bu
+year: 2025
+url: https://arxiv.org/abs/2508.02538
+type: paper
+accessed: 2026-12-15
+notes: Dual-bank Sinkhorn normalization of the similarity matrix for cross-modal retrieval, reducing hubness on MS COCO, Flickr30K and NUS-WIDE.

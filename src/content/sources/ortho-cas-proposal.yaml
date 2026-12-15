@@ -1,0 +1,8 @@
+title: "ORTHO-CAS proposal: document for AI City Challenge 2026 Track 4"
+short: ORTHO-CAS proposal
+authors: Do Nhu Trong, Le Tang Phu Quy, Ngo Duy Hieu, Nguyen Lam Tung
+year: 2026
+url: https://github.com/tungnguyenlam/cv-aicity-track4/blob/main/docs/proposal_ortho_cas.md
+type: report
+accessed: 2026-12-15
+notes: "Internal course proposal (COMP3040/5030, VinUniversity) with pilot-audit numbers: gallery/query counts, top-1 collision rate, synthetic-train overlap, hubness measurements, ablation ladder B0-M4 and the VRAM budget. Not peer reviewed; treat its measurements as preliminary."

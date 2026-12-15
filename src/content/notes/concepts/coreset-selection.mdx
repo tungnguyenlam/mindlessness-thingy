@@ -1,0 +1,63 @@
+---
+title: "Core-set selection: a training subset that covers the task"
+kind: concept
+summary: "Pick a small training subset whose points cover the whole dataset, so the model sees the rare cases without seeing every redundant copy of them."
+domains: [training, ml-fundamentals]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [sim2real]
+sources: [coreset-paper, ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+A generated dataset can be huge and thin at the same time: a million images that all come from a few thousand prompts, with one action making up a quarter of the rows. Training on all of it wastes compute on copies, and uniform sampling of the pool still over-represents the favorites. A core-set answers this: choose a subset that covers the whole dataset, so the rare cases survive and the duplicates do not <Cite id="coreset-paper" where="abstract" />.
+
+<ArchDiagram
+  title="From full pool to covered subset"
+  caption="Strata group the pool by what must be balanced; budgets decide how much each stratum contributes; the core-set is what remains. Coverage, not size, is the goal."
+  blocks={[
+    { id: 'full', label: 'Full training pool', sub: 'N examples', role: 'cache' },
+    { id: 'strata', label: 'Strata', sub: 'action × scene', role: 'op' },
+    { id: 'budget', label: 'Per-stratum budget', role: 'op' },
+    { id: 'core', label: 'Core-set', sub: 'n ≪ N examples', role: 'cache' },
+  ]}
+  edges={[
+    { from: 'full', to: 'strata' },
+    { from: 'strata', to: 'budget' },
+    { from: 'budget', to: 'core' },
+  ]}
+/>
+
+## The coverage idea
+
+The core-set paper frames selection as a covering problem: pick $n$ points so that every point in the dataset is close to at least one chosen point, and the paper proves the core-set loss is bounded by the covering radius of the chosen subset.
+
+Minimizing that bound is equivalent to the k-center problem, which the paper solves with an efficient approximate greedy solution: always add the point farthest from the current set <Cite id="coreset-paper" />. In practice this means the subset spends its budget on the regions of the embedding space nothing else covers, which is exactly where the rare actions live.
+
+## Stratifying before picking
+
+Pure coverage can still miss structure the metric does not see, so practical recipes stratify first.
+
+ORTHO-CAS builds its pool from about 1.02M synthetic images that cover only 18,295 unique prompt slots, each regenerated on average about 55 times, with `falling` making up 24.72% of all rows <Cite id="ortho-cas-proposal" where="§2, Exp 1B" />. Its recipe splits the pool into (action, scene) strata, caps the falling share at 2.37%, keeps every rare-action stratum, and lands on a 200k core-set: an 80.32% reduction that retains 100% of the 8,270 unique actions and 24,288 strata <Cite id="ortho-cas-proposal" where="§2, Exp 2C" />.
+
+<Spec
+  title="The core-set the audits produced"
+  rows={[
+    { label: 'Full pool', value: '~1.02M images, 18,295 unique prompt slots', source: 'ortho-cas-proposal', where: '§2, Exp 1B' },
+    { label: 'Average regenerations per prompt', value: '~55.5×', source: 'ortho-cas-proposal', where: '§2, Exp 1B' },
+    { label: 'falling share, before', value: '24.72% of rows', source: 'ortho-cas-proposal', where: '§2, Exp 1B' },
+    { label: 'Core-set size', value: '200k (80.32% reduction)', source: 'ortho-cas-proposal', where: '§2, Exp 2C' },
+    { label: 'falling share, after', value: '2.37%', source: 'ortho-cas-proposal', where: '§2, Exp 2C' },
+    { label: 'Unique actions retained', value: '100% of 8,270', source: 'ortho-cas-proposal', where: '§2, Exp 2C' },
+  ]}
+/>
+
+## What coverage does not guarantee
+
+Covering the embedding space says nothing about difficulty: a core-set can be full of easy examples and still leave the hard boundaries untrained, and it says nothing about the test world. A subset that covers the synthetic pool perfectly still leaves the model facing the real gallery, which is the [[sim2real]] problem. Coverage is a budgeting tool for what the model sees, not a promise of what it will handle.
+
+<Callout type="pitfall">
+Greedy k-center on noisy embeddings spends budget on outliers. If the generator produces a few badly formed images, "farthest from the current set" can mean "most broken", so coverage objectives are usually paired with strata or quality filters.
+</Callout>

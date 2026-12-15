@@ -1,0 +1,8 @@
+title: "Learning Transferable Visual Models From Natural Language Supervision"
+short: CLIP paper
+authors: Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal, and others
+year: 2021
+url: https://arxiv.org/abs/2103.00020
+type: paper
+accessed: 2026-12-15
+notes: Contrastive image-text pre-training on a web corpus; one shared embedding space for images and text, zero-shot classification by similarity. The ancestor of SigLIP.

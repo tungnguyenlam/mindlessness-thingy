@@ -1,0 +1,8 @@
+title: "Multi-Stream Corpus Alignment and Dual Softmax Loss for Image-Text Matching"
+short: Dual softmax paper
+authors: Mou Cheng, Min Gan, Xian Sun, Guoqiang Zhong
+year: 2021
+url: https://arxiv.org/abs/2109.04290
+type: paper
+accessed: 2026-12-15
+notes: A dual-softmax matching loss that reduces hubness on image-text matching benchmarks; evaluated on Flickr30K and MSCOCO.

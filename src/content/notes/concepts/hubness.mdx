@@ -1,0 +1,59 @@
+---
+title: "Hubness: a few images win too many queries"
+kind: concept
+summary: "In high dimensions some points end up as the nearest neighbour of an unusually large share of queries, so retrieval results concentrate on a few hub items."
+domains: [ml-fundamentals, retrieval]
+prerequisites: [clip]
+builds_on: []
+contrasts_with: []
+related: [retrieval-metrics]
+sources: [hubness-paper, qbnorm-paper, dualsoftmax-paper, dbsn-paper, ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+In a balanced retrieval set, each query's best results are spread across the gallery. In high-dimensional embedding spaces that is not what happens: a small number of points become the nearest neighbour of an unusually large share of queries <Cite id="hubness-paper" where="abstract" />. These hubs crowd out the true matches, and metrics like Recall@1 start measuring "how close to the hub" instead of "is this the right image".
+
+<ArchDiagram
+  title="One hub, many queries"
+  caption="Most queries have their own nearest neighbour, but a hub sits close to everything, so it appears in far more result lists than its share of the gallery."
+  blocks={[
+    { id: 'qs', label: 'Queries', sub: 'n × d', role: 'activation' },
+    { id: 'idx', label: 'Gallery index', sub: 'M × d', role: 'cache' },
+    { id: 'search', label: 'Nearest-neighbour search', role: 'op' },
+    { id: 'hub', label: 'Hub image', sub: 'g_h: d', role: 'cache' },
+    { id: 'rest', label: 'Other gallery items', sub: 'M × d', role: 'cache' },
+  ]}
+  edges={[
+    { from: 'qs', to: 'search' },
+    { from: 'idx', to: 'search' },
+    { from: 'search', to: 'hub', label: 'wins many queries' },
+    { from: 'search', to: 'rest', label: 'wins few' },
+  ]}
+/>
+
+## What the paper measured
+
+Dinu, Lazaridou and Baroni named the problem and measured it across languages and modalities: in high dimensions the distribution of nearest-neighbour distances becomes skewed, so some points sit close to everything and dominate the neighbour lists <Cite id="hubness-paper" where="abstract" />. Their first fix is local scaling: divide a similarity by how often the target is a neighbour of other queries, so a point that wins everywhere is pulled back to the field <Cite id="hubness-paper" where="abstract" />.
+
+## Three ways to fight it
+
+The fixes differ in when they intervene. QB-Norm works after the fact: it runs a first retrieval pass, counts how often each gallery item appears in other queries' top lists, and down-weights the frequent ones, with no retraining <Cite id="qbnorm-paper" where="abstract" />. Dual softmax works during training: it normalizes similarities along both the query and the gallery direction, so no item can win everywhere <Cite id="dualsoftmax-paper" where="abstract" />. DBSN works at retrieval time with a Sinkhorn normalization over both banks of similarities <Cite id="dbsn-paper" where="abstract" />.
+
+## Measuring it in your own system
+
+Hubness is easy to audit without training anything. Count how many queries share a top-1 result: the audit behind [[ortho-cas]] found only 1,640 unique top-1 images for 1,978 queries on the Track 4 gallery, a 30.18% direct top-1 collision rate, and 48.08% of top-1s also appearing in another query's top two <Cite id="ortho-cas-proposal" where="§2, Exp 2B" />. The proposal responds with stage-one hubness suppression (QB-Norm or dual softmax) before routing <Cite id="ortho-cas-proposal" where="§3" />.
+
+<Spec
+  title="What the audit measured on the Track 4 gallery"
+  rows={[
+    { label: 'Queries', value: '1,978', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Unique top-1 images', value: '1,640', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Direct top-1 collisions', value: '30.18% (597 queries)', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Top-1s also in another query’s top-2', value: '48.08% (951 queries)', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+  ]}
+/>
+
+<Callout type="pitfall">
+High top-1 scores are not proof of a good retriever. If the same few images keep winning, the scores may be measuring proximity to a hub rather than match quality; check collisions before believing Recall@1.
+</Callout>

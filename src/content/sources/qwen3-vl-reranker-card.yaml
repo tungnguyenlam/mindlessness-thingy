@@ -1,0 +1,7 @@
+title: "Qwen3-VL-Reranker-2B model card"
+short: Qwen3-VL-Reranker card
+year: 2026
+url: https://huggingface.co/Qwen/Qwen3-VL-Reranker-2B
+type: model-card
+accessed: 2026-12-15
+notes: A 2B multimodal reranker (base Qwen3-VL-2B-Instruct, 32k context) that reads a (query, document) pair and outputs one relevance score; the card describes the two-stage pattern where an embedding model recalls and the reranker re-scores.

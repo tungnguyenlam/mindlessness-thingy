@@ -1,0 +1,55 @@
+---
+title: "DoRA: weight-decomposed low-rank adaptation"
+kind: concept
+summary: "Split a weight into a magnitude and a direction, adapt the direction with LoRA and update the magnitude separately: fine-tuning that behaves more like full fine-tuning."
+domains: [training]
+prerequisites: []
+builds_on: [lora]
+contrasts_with: []
+related: [wise-ft]
+sources: [dora-paper]
+status: draft
+updated: 2026-12-15
+---
+
+[[lora]] leaves an accuracy gap against full fine-tuning, and the DoRA paper asks why. Its answer comes from decomposing a weight into two parts and watching what each part does during fine-tuning: full fine-tuning changes the size and the orientation of a weight, while LoRA's single update couples the two <Cite id="dora-paper" where="abstract" />.
+
+<ArchDiagram
+  title="Magnitude and direction, adapted separately"
+  caption="The pretrained weight is split into a magnitude and a direction. The direction is adapted with a low-rank add-on; the magnitude gets its own small update. The two are recombined into the adapted weight."
+  blocks={[
+    { id: 'w', label: 'Pretrained weight', sub: 'd_out → d_in', role: 'weight' },
+    { id: 'm', label: 'Magnitude', sub: 'm', role: 'weight' },
+    { id: 'v', label: 'Direction', sub: 'V / ‖V‖', role: 'weight' },
+    { id: 'lora', label: 'LoRA on direction', sub: 'B·A', role: 'weight' },
+    { id: 'comb', label: 'Recombine', sub: 'm · (V+ΔV)/‖V+ΔV‖', role: 'op' },
+  ]}
+  edges={[
+    { from: 'w', to: 'm' },
+    { from: 'w', to: 'v' },
+    { from: 'v', to: 'lora' },
+    { from: 'm', to: 'comb' },
+    { from: 'lora', to: 'comb' },
+  ]}
+  frames={[
+    { say: 'Every weight is read as a size and an orientation.', add: ['w', 'm', 'v'], flow: ['w>m', 'w>v'] },
+    { say: 'The orientation adapts with a low-rank add-on; the size gets its own update.', add: ['lora'], flow: ['v>lora'], hot: ['lora', 'm'] },
+    { say: 'The adapted weight is the new magnitude times the new direction.', add: ['comb'], flow: ['m>comb', 'lora>comb'] },
+  ]}
+/>
+
+## The analysis behind it
+
+Write a weight column as a magnitude times a direction: $W = m \cdot \frac{V}{\|V\|}$. The paper's decomposition analysis shows full fine-tuning moves both factors, and that the coupling inside LoRA's single low-rank update is what holds it back from matching fine-tuning <Cite id="dora-paper" where="abstract" />. If the two kinds of change are treated as one, the update spends capacity on changes the other part already made.
+
+## The method
+
+DoRA keeps the frozen weight as the starting point and adapts it in two pieces. The direction $V$ is adapted with LoRA's low-rank add-on, so the number of trainable parameters stays small; the magnitude $m$ receives its own update <Cite id="dora-paper" where="abstract" />. The adapted weight is the recombination $m \cdot \frac{V + \Delta V}{\|V + \Delta V\|}$, and because the add-on is still low-rank, it can be folded in after training with no extra inference overhead <Cite id="dora-paper" where="abstract" />.
+
+## What it buys
+
+The paper reports DoRA consistently beating LoRA on fine-tuning LLaMA, LLaVA and VL-BART across commonsense reasoning, visual instruction tuning and image/video-text understanding, with better learning capacity and training stability <Cite id="dora-paper" where="abstract" />. For a project adapting an encoder like SigLIP2, that means more of the fine-tuning gain at the same memory footprint, which matters when the whole training run has to fit in a single 24 GB GPU, as in [[ortho-cas]].
+
+<Callout type="pitfall">
+DoRA splits the update, it does not remove the constraint. The direction is still low-rank, so a task that needs a genuinely high-rank change will still plateau, just later and at a better point than LoRA.
+</Callout>

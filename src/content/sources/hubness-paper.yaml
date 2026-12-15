@@ -1,0 +1,8 @@
+title: "Improving zero-shot learning by mitigating the hubness problem"
+short: Hubness paper
+authors: Georgiana Dinu, Angeliki Lazaridis, Marco Baroni
+year: 2014
+url: https://arxiv.org/abs/1412.6568
+type: paper
+accessed: 2026-12-15
+notes: "Names and measures the hubness problem in high-dimensional spaces: a few points become the nearest neighbour of an unfair share of queries. Introduces local scaling inversely proportional to how often a point is a neighbour."

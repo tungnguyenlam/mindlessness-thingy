@@ -1,0 +1,45 @@
+---
+title: "Retrieval metrics: Recall@k and mean average precision"
+kind: concept
+summary: "The standard scores for retrieval: Recall@k counts how many relevant images make the shortlist, mean average precision rewards putting them at the top."
+domains: [retrieval, ml-fundamentals]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [hubness, clip]
+sources: [pab-cmp-paper, ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+A retrieval system returns a ranked list, not a single answer, so scoring it needs two questions answered: did the right images make the shortlist at all, and did they make it near the top? Recall@k answers the first, average precision answers the second. Text-based person anomaly search is scored with both: the PAB benchmark uses Recall, Precision and mAP <Cite id="pab-cmp-paper" where="abstract" />, and AI City Track 4 reports mAP with R@1, R@5 and R@10 <Cite id="ortho-cas-proposal" where="§1" />.
+
+<Stepper title="Scoring one query's ranked list">
+  <Step title="The ranked list">
+    Imagine a query with three relevant images in a gallery of five. The system's list puts them at ranks 1, 3 and 5, with two irrelevant images in between.
+  </Step>
+  <Step title="Recall@k: did they make the cut">
+    Recall@k is the fraction of relevant images inside the top $k$. At $k = 3$ this list holds two of the three, so R@3 = 2/3. Raising $k$ to 5 lifts it to 3/3. Recall only counts membership, never position.
+  </Step>
+  <Step title="Precision at each hit">
+    Now walk the list and record precision at every relevant item: at rank 1 it is 1/1, at rank 3 it is 2/3, at rank 5 it is 3/5. Irrelevant items above a hit drag the precision down, which is how position starts to matter.
+  </Step>
+  <Step title="Average precision for this query">
+    Average the precisions at the hits: (1 + 2/3 + 3/5) / 3 ≈ 0.76. Dividing by the total number of relevant images, not the list length, is what makes AP comparable across queries with different numbers of matches.
+  </Step>
+  <Step title="Mean over all queries">
+    mAP is the mean of AP across every query in the set. A system can hold a high R@10 while its mAP sags, because mAP punishes every relevant image ranked below the fold.
+  </Step>
+</Stepper>
+
+## What each metric is blind to
+
+Recall@k is lenient about order: an image at rank $k$ counts the same as one at rank 1, and a list can score R@1 = 1 while the second-best match sits at rank 500. Average precision is stricter about order but still ignores everything past the last relevant item. Neither metric notices when the same few images win every query, which is why [[hubness]] has to be audited separately: a hub-heavy system can post respectable Recall numbers while returning the same image to everyone.
+
+## Where the numbers come from
+
+The PAB benchmark scores retrieval over a gallery of real surveillance images with 1,978 anomaly queries, using Recall, Precision and mAP <Cite id="pab-cmp-paper" where="abstract" />. AI City Track 4 keeps the same family: the ORTHO-CAS proposal evaluates mAP, R@1, R@5, R@10 and R@12, alongside peak VRAM and search latency <Cite id="ortho-cas-proposal" where="§4" />. When you compare two retrievers, check which $k$ each headline number uses; R@1 and R@10 can rank two systems in opposite orders.
+
+<Callout type="pitfall">
+Recall@1 measured on a hub-heavy gallery is close to meaningless. Before trusting any top-line retrieval number, check how many queries share their top-1 result; the audit method lives in [[hubness]].
+</Callout>

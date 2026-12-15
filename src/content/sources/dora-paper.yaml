@@ -1,0 +1,8 @@
+title: "DoRA: Weight-Decomposed Low-Rank Adaptation"
+short: DoRA paper
+authors: Shih-Yang Liu, Chien-Yi Wang, Hongxu Yin, Pavlo Molchanov, Yu-Chiang Frank Wang, Kwang-Ting Cheng, Min-Hung Chen
+year: 2024
+url: https://arxiv.org/abs/2402.09353
+type: paper
+accessed: 2026-12-15
+notes: Decomposes a weight into magnitude and direction, learns the direction with LoRA and updates the magnitude separately; closes most of the gap to full fine-tuning at a fraction of the memory.

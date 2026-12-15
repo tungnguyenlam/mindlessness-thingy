@@ -1,0 +1,51 @@
+---
+title: "Feature orthogonalization"
+kind: concept
+summary: "Subtracts one feature's direction from another so the two describe different things: the Gram-Schmidt step that keeps an appearance head from swallowing an action head."
+domains: [ml-fundamentals]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [lora, dora]
+sources: [ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+Two heads reading the same frozen encoder tend to learn the same thing. If both are trained to separate actions, both drift toward the strongest shared direction in the features, and the second head spends its capacity re-encoding what the first already says. Orthogonalization breaks the duplication: it subtracts from one feature the part that points along the other, leaving each head with the component the other cannot express. The step is Gram-Schmidt, applied to features instead of vectors in a basis.
+
+<ArchDiagram
+  title="Removing the shared direction"
+  caption="The action residual is projected onto the appearance residual and the projection is subtracted. What remains, z̃_act, is the part of the action signal that appearance does not already carry."
+  blocks={[
+    { id: 'za', label: 'Appearance residual', sub: 'z_app: d', role: 'activation' },
+    { id: 'zt', label: 'Action residual', sub: 'z_act: d', role: 'activation' },
+    { id: 'proj', label: 'Projection step', sub: '⟨z_act, z_app⟩ / ‖z_app‖²', role: 'op' },
+    { id: 'zo', label: 'Orthogonal action', sub: 'z̃_act: d', role: 'activation' },
+  ]}
+  edges={[
+    { from: 'zt', to: 'proj' },
+    { from: 'za', to: 'proj' },
+    { from: 'proj', to: 'zo' },
+  ]}
+/>
+
+## The step itself
+
+For two feature vectors $z_{\text{app}}$ and $z_{\text{act}}$, the orthogonalized action residual is
+
+$$\tilde{z}_{\text{act}} = \operatorname{norm}\!\left(z_{\text{act}} - \frac{\langle z_{\text{act}}, z_{\text{app}} \rangle}{\|z_{\text{app}}\|_2^2 + \epsilon}\, z_{\text{app}}\right)$$
+
+The fraction is the coefficient of the projection of $z_{\text{act}}$ onto $z_{\text{app}}$; subtracting the projection leaves a vector perpendicular to $z_{\text{app}}$, and the final norm rescales it to unit length <Cite id="ortho-cas-proposal" where="§3" />. The $\epsilon$ keeps the division safe when the appearance residual is near zero.
+
+## Why subtraction and not a loss
+
+[[ortho-cas]] does this in the forward pass rather than as a penalty term. A decorrelation loss would fight the shared direction only on average over a batch; the projection removes it per example, every time, at no training cost. The proposal calls the combination WiSE-Ortho-DoRA, because the decoupled residuals feed a retrieval vector that also keeps a gated slice of the frozen prior <Cite id="ortho-cas-proposal" where="§3" />.
+
+## What it does not fix
+
+Orthogonalization removes the component of one feature along another, not every correlation: two heads can still share curvature, scale or bias, and the projection depends on the current $z_{\text{app}}$, so an unstable appearance head destabilizes the action head's output too. It is a deduplication tool for what the heads say, not a guarantee that they learn different skills.
+
+<Callout type="note">
+The same trick appears wherever two representations want disjoint roles: decoupled attention heads, multi-task embeddings, and adapter stacks. The name changes; the projection is always "subtract what the other one already says".
+</Callout>

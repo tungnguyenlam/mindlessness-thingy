@@ -1,0 +1,7 @@
+title: "scipy.optimize.linear_sum_assignment"
+short: SciPy linear_sum_assignment
+year: 2026
+url: https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html
+type: docs
+accessed: 2026-12-15
+notes: Reference implementation of the Hungarian algorithm for the minimum-cost perfect matching, with the complexity and edge-case behaviour documented.

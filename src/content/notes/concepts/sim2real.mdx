@@ -1,0 +1,78 @@
+---
+title: "Sim2Real: training on synthetic data, testing on the real world"
+kind: concept
+summary: "A model trained on generated or synthetic images and tested on real ones can learn the generator's look instead of the task, and lose accuracy exactly where it is deployed."
+domains: [vision, generalization]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [clip, coreset-selection, wise-ft]
+sources: [pab-cmp-paper, ortho-cas-proposal, wise-ft-paper]
+status: draft
+updated: 2026-12-15
+---
+
+Real training data for rare events is scarce: a surveillance system cannot wait for a thousand falls to be filmed. Generators answer by synthesizing the missing examples, and retrieval models trained this way can match their real-data counterparts on the benchmark. But the test world is not the training world, and the gap between them is where accuracy goes to die. This is the sim2real problem: the model learns the synthetic distribution, including its artifacts, and the real deployment breaks the deal.
+
+<ArchDiagram
+  title="Two worlds, one model"
+  caption="Training data comes from a generator; test data comes from the deployment world. The model is scored on the second world it never saw, so anything the generator got wrong for free counts against it."
+  blocks={[
+    { id: 'gen', label: 'Image generator', role: 'op' },
+    { id: 'syn', label: 'Synthetic training set', sub: 'images + labels', role: 'cache' },
+    { id: 'model', label: 'Retrieval model', role: 'weight' },
+    { id: 'real', label: 'Real test set', sub: 'images + queries', role: 'op' },
+  ]}
+  edges={[
+    { from: 'gen', to: 'syn' },
+    { from: 'syn', to: 'model' },
+    { from: 'real', to: 'model', label: 'evaluated on' },
+  ]}
+  frames={[
+    { say: 'A generator stands in for the missing real examples.', add: ['gen', 'syn'], flow: ['gen>syn'] },
+    { say: 'The model learns the synthetic set, artifacts included.', add: ['model'], flow: ['syn>model'] },
+    { say: 'Real test data exposes the gap as lost accuracy.', add: ['real'], flow: ['real>model'], hot: ['real'] },
+  ]}
+/>
+
+## What the shift costs
+
+The Pedestrian Anomaly Benchmark (PAB) <Cite id="pab-cmp-paper" /> is the cleanest public measurement of the gap. Its CMP baseline, a 231M-parameter cross-encoder trained on diffusion-augmented images, loses over a quarter of its mAP on the harder PAB2026 edition <Cite id="ortho-cas-proposal" where="§2" />.
+
+<Spec
+  title="The measured gap"
+  rows={[
+    { label: 'CMP mAP, PAB2025', value: '91.66', source: 'ortho-cas-proposal', where: '§2' },
+    { label: 'CMP mAP, PAB2026', value: '67.25', source: 'ortho-cas-proposal', where: '§2' },
+    { label: 'Real vs synthetic score margins (median)', value: '0.00653 vs 0.03003 (~4.6× tighter)', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Naive augmentation costs under Sim2Real', value: 'paraphrasing −7.21% mAP, hard-negative mining −3.36%, watermarks −0.26%', source: 'ortho-cas-proposal', where: '§1' },
+  ]}
+/>
+
+The proposal attributes the drop to Sim2Real transfer: compact end-to-end cross-encoders of about 230M parameters cannot scale to the real 36.7k gallery and lose the gap under transfer <Cite id="ortho-cas-proposal" where="§1" />. The pattern is consistent: the more a model relies on synthetic textures, the more the real world costs it.
+
+The failure is not only magnitude. Real test queries produce much tighter score margins than synthetic ones <Cite id="ortho-cas-proposal" where="§2, Exp 2B" />. A threshold tuned on synthetic validation data is simply calibrated for a world that does not exist.
+
+## Why naive fixes backfire
+
+Adding real images to the training mix is the obvious fix, and the wrong kind of addition hurts. The SMART Lab entry on PAB2026 measured naive synthetic augmentations backfiring under Sim2Real <Cite id="ortho-cas-proposal" where="§1" />. Any shortcut that separates the two worlds, generator noise, compression traces, color cast, becomes a feature the model exploits, and the real test data has none of them.
+
+## What helps
+
+Three defenses compose. Keep the pretrained prior close: weight averaging with the zero-shot starting point ([[wise-ft]]) and a KL term against the frozen model keep adaptation from drifting into generator artifacts; the WiSE-FT paper reports this kind of averaging is more robust under distribution shift <Cite id="wise-ft-paper" where="abstract" />.
+
+Match the validation world to the test world: ORTHO-CAS builds a synthetic validation split with the same gallery-to-query distractor ratio as the real test set, so tuning happens without test leakage <Cite id="ortho-cas-proposal" where="§3" />.
+
+<Spec
+  title="The matched validation split and the curated pool"
+  rows={[
+    { label: 'Synthetic validation split', value: '18.6:1 gallery-to-query ratio, mirroring the real test', source: 'ortho-cas-proposal', where: '§3' },
+    { label: 'Core-set budget', value: '150k–200k Action×Scene examples', source: 'ortho-cas-proposal', where: '§3' },
+  ]}
+/>
+
+And curate the synthetic pool instead of sampling it uniformly, so rare real actions are not crowded out by the generator's favorites, which is what [[coreset-selection]] does.
+
+<Callout type="pitfall">
+Synthetic validation data measures the generator, not the deployment. Every tuning decision made on it, thresholds, routing quantiles, calibration, inherits the generator's biases unless the split is matched to the real test distribution.
+</Callout>

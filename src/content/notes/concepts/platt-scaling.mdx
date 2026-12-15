@@ -1,0 +1,60 @@
+---
+title: "Platt scaling"
+kind: concept
+summary: "Fits a logistic curve on top of a model's raw scores so they read as probabilities: the ranking is kept, but the scale is replaced by one that means something."
+domains: [ml-fundamentals, retrieval]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [assignment-matching]
+sources: [sklearn-calibration-docs, ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+A retrieval score answers "how similar?" on whatever scale the model happens to use. A dot product of 0.62 means nothing on its own: it could be a sure match or a coin flip, depending on the model, the dimension and the data. Platt scaling replaces the scale with one that means something. It fits a logistic curve to the raw scores on a validation set, so each score maps to a probability <Cite id="sklearn-calibration-docs" />.
+
+<ArchDiagram
+  title="From score to probability"
+  caption="The raw score keeps its order through the sigmoid; only the scale changes. Two scores that were far apart can end up as two similar probabilities near the ends of the curve."
+  blocks={[
+    { id: 's', label: 'Raw score', sub: 's', role: 'activation' },
+    { id: 'fit', label: 'Sigmoid fit', sub: 'A, B', role: 'weight' },
+    { id: 'p', label: 'Probability', sub: 'p = σ(As + B)', role: 'activation' },
+  ]}
+  edges={[
+    { from: 's', to: 'fit' },
+    { from: 'fit', to: 'p' },
+  ]}
+/>
+
+## What it fits
+
+Platt scaling fits two parameters, $A$ and $B$, in
+
+$$P(y = 1 \mid s) = \frac{1}{1 + e^{-(As + B)}}$$
+
+by minimizing the log loss of the outcomes on a held-out validation set, where $s$ is the raw score and $y = 1$ means "this pair is a true match" <Cite id="sklearn-calibration-docs" />. The fit is convex, so it converges reliably even on small validation sets. The scikit-learn docs present it as one of two calibration choices, beside isotonic regression, which fits a free-form monotonic curve instead and needs more data to avoid overfitting <Cite id="sklearn-calibration-docs" />.
+
+## Why the ranking survives
+
+The sigmoid is monotonic, so multiplying a score by a positive $A$ and adding $B$ never reorders two scores: if $s_1 > s_2$ before calibration, $p_1 \ge p_2$ after. That is why calibration is safe to do after ranking is decided. What changes is comparability. A probability of 0.9 means the same thing for a dot product and for a reranker score, once each has been calibrated on its own validation data, which is what makes mixing the two stages possible.
+
+## Where pipelines need it
+
+[[ortho-cas]] calibrates before its assignment step: stage-one similarities and reranker scores live on different scales, and the entropy-weighted matching cost needs probabilities to mean the same thing across queries <Cite id="ortho-cas-proposal" where="§3" />.
+
+<Spec
+  title="Why the calibration set must come from the test world"
+  rows={[
+    { label: 'Real test score margins (median)', value: '0.00653', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Synthetic score margins (median)', value: '0.03003', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Ratio', value: '~4.6× tighter on real', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+  ]}
+/>
+
+The calibration set has to come from the deployment world, not the training world: a curve fitted on synthetic margins would misprice every real score <Cite id="ortho-cas-proposal" where="§2, Exp 2B" />.
+
+<Callout type="pitfall">
+Calibration is a property of a model on a population, not of the model alone. Refit the curve whenever the scores change, and never trust probabilities extrapolated far outside the score range seen in validation.
+</Callout>

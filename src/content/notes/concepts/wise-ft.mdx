@@ -1,0 +1,60 @@
+---
+title: "WiSE-FT: averaging fine-tuned and zero-shot weights"
+kind: concept
+summary: "Averages the weights of a fine-tuned model and its zero-shot starting point into one model: the fine-tuned accuracy survives, and the result is more robust under distribution shift."
+domains: [training, generalization]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [lora, dora, sim2real]
+sources: [wise-ft-paper, ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+Fine-tuning a pretrained model improves accuracy on the target distribution and, measured at the same time, reduces robustness to distribution shifts. The two effects come from the same weight changes: the update that fits the target also erases part of the broad prior that made the zero-shot model work across worlds. WiSE-FT keeps both by refusing to choose. It averages the weights of the zero-shot model and the fine-tuned model into a single set <Cite id="wise-ft-paper" where="abstract" />.
+
+<ArchDiagram
+  title="Two weight sets, one average"
+  caption="The zero-shot weights and the fine-tuned weights are both checkpoints of the same architecture. Their average is a third model that inherits accuracy from one and breadth from the other."
+  blocks={[
+    { id: 'zs', label: 'Zero-shot weights', sub: 'θ_zs', role: 'weight' },
+    { id: 'ft', label: 'Fine-tuned weights', sub: 'θ_ft', role: 'weight' },
+    { id: 'avg', label: 'Weight average', sub: 'θ_w', role: 'op' },
+    { id: 'out', label: 'WiSE-FT model', sub: 'θ_w', role: 'weight' },
+  ]}
+  edges={[
+    { from: 'zs', to: 'avg' },
+    { from: 'ft', to: 'avg' },
+    { from: 'avg', to: 'out' },
+  ]}
+/>
+
+## The tension it resolves
+
+The WiSE-FT paper starts from the observation that large pretrained models such as CLIP or ALIGN give consistent zero-shot accuracy across data distributions, while fine-tuning methods substantially improve target accuracy but reduce robustness to shifts <Cite id="wise-ft-paper" where="abstract" />. Weight ensembling sits between the two checkpoints: with a mixing weight $\alpha$, the averaged model interpolates in weight space, and the paper sweeps $\alpha$ to trade target accuracy against shift robustness <Cite id="wise-ft-paper" where="abstract" />.
+
+## What it buys
+
+Weight ensembling pays on both sides of the tension at once. On ImageNet and five derived distribution shifts, WiSE-FT improves accuracy under distribution shift over prior work while increasing ImageNet accuracy <Cite id="wise-ft-paper" where="abstract" />.
+
+<Spec
+  title="Reported gains (abstract)"
+  rows={[
+    { label: 'Shift accuracy vs prior work', value: '+4 to 6 pp on five shifts', source: 'wise-ft-paper', where: 'abstract' },
+    { label: 'ImageNet accuracy', value: '+1.6 pp', source: 'wise-ft-paper', where: 'abstract' },
+    { label: 'Six further shifts', value: '+2 to 23 pp robustness gains', source: 'wise-ft-paper', where: 'abstract' },
+    { label: 'Seven transfer datasets', value: '+0.8 to 3.3 pp vs standard fine-tuning', source: 'wise-ft-paper', where: 'abstract' },
+    { label: 'Extra compute', value: 'none at fine-tuning or inference', source: 'wise-ft-paper', where: 'abstract' },
+  ]}
+/>
+
+The cost story matters: the average is computed once, after training, and the result is an ordinary set of weights.
+
+## How pipelines use it
+
+The same idea appears in two shapes. Plain WiSE-FT averages whole checkpoints. [[ortho-cas]] keeps the prior inside the architecture instead: its retrieval vector concatenates a gated slice of the frozen prior $v_0$ with the adapted residuals, so the zero-shot model is part of every score rather than part of the average <Cite id="ortho-cas-proposal" where="§3" />. Both shapes answer the [[sim2real]] problem the same way: adaptation is allowed to move the model, but the pretrained prior stays reachable.
+
+<Callout type="pitfall">
+Weight averaging only works between checkpoints of the same architecture with matching weights. It is not a generic ensemble: two independently trained models with different initializations cannot be averaged this way.
+</Callout>

@@ -1,0 +1,58 @@
+---
+title: "One-to-one matching between queries and images"
+kind: concept
+summary: "Given a score for every query–image pair, one-to-one matching hands each image to at most one query, so hub images are not returned as the answer to every query at once."
+domains: [retrieval]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [retrieval-metrics, hubness]
+sources: [scipy-lsa-docs, ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+A retrieval system scores every query against every image independently, and nothing stops two queries from claiming the same image. When [[hubness]] makes a few images win many queries, the result list says "these images match", but the task may ask "which image belongs to which query". One-to-one matching turns a score matrix into an assignment: each query gets at most one image, each image is given to at most one query, and the total score of the assignment is as high as possible.
+
+<ArchDiagram
+  title="Two queries, two images, one optimal pairing"
+  caption="Independent top-1 retrieval lets both queries claim the same image. The assignment step pairs them off, and the pairing it picks is the one whose scores add up to the most, not the one each query wants most."
+  blocks={[
+    { id: 'qa', label: 'Query a', sub: 'q_a: d', role: 'activation' },
+    { id: 'qb', label: 'Query b', sub: 'q_b: d', role: 'activation' },
+    { id: 'ix', label: 'Image x', sub: 'g_x: d', role: 'cache' },
+    { id: 'iy', label: 'Image y', sub: 'g_y: d', role: 'cache' },
+    { id: 'm', label: 'Assignment', sub: 'one image per query', role: 'op' },
+  ]}
+  edges={[
+    { from: 'qa', to: 'm' },
+    { from: 'qb', to: 'm' },
+    { from: 'ix', to: 'm' },
+    { from: 'iy', to: 'm' },
+  ]}
+/>
+
+## The problem it solves
+
+Consider a gallery where one image is the nearest neighbour of many queries. Per-query retrieval returns that image for all of them, and every returned list looks confident. The joint view says something different: if two queries both rank the same image first, at most one of them can be right about it, because the assignment must be one-to-one. The audit behind [[ortho-cas]] measured exactly this collision pattern on its gallery <Cite id="ortho-cas-proposal" where="§2, Exp 2B" />.
+
+<Spec
+  title="Collisions on the Track 4 gallery"
+  rows={[
+    { label: 'Queries', value: '1,978', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Unique top-1 images', value: '1,640', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Direct top-1 collisions', value: '30.18% (597 queries)', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+  ]}
+/>
+
+## How the assignment is computed
+
+The standard formulation is the linear sum assignment problem: minimize total cost over all permutations of one side onto the other. The Hungarian method solves it exactly, and SciPy ships it as `linear_sum_assignment`, which handles rectangular cost matrices and returns the optimal permutation pairs <Cite id="scipy-lsa-docs" />. A greedy pass that lets each query keep its top choice is cheaper but not optimal: an early query can steal the image that was the only good option for a later one, and the greedy total is worse than the optimal one.
+
+## Where it sits in a pipeline
+
+Matching runs after scoring and before output, on a cost matrix built from whatever scores the system has: [[platt-scaling]]-calibrated stage-one similarities, reranker scores, or a mix. ORTHO-CAS calls its version CH-SIA and adds an entropy-weighted slack to the cost, so confident queries pay to keep their top pick while ambiguous queries flex <Cite id="ortho-cas-proposal" where="§3" />. The tradeoff is protocol: an assignment over a batch needs all queries at once, which live streaming does not have, so the proposal evaluates it under both streaming and batch protocols <Cite id="ortho-cas-proposal" where="§1" />.
+
+<Callout type="pitfall">
+Assignment optimizes the total, not any single query. A query whose true image was claimed by a more confident neighbor can end up with a worse result than plain top-1 retrieval would have given it. Judge it on the metric the task uses, not on per-query intuition.
+</Callout>

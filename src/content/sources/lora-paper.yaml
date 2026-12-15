@@ -1,0 +1,8 @@
+title: "LoRA: Low-Rank Adaptation of Large Language Models"
+short: LoRA paper
+authors: Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, and others
+year: 2021
+url: https://arxiv.org/abs/2106.09685
+type: paper
+accessed: 2026-12-15
+notes: Freezes pretrained weights and learns a low-rank update delta-W = B·A instead; task-specific copies are cheap and can be swapped per task.

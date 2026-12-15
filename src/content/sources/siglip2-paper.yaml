@@ -1,0 +1,8 @@
+title: "SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features"
+short: SigLIP 2 paper
+authors: Michael Tschannen, Alexey Gritsenko, Xiao Wang, Muhammad Ferjad Naeem, Ibrahim Alabdulmohsin, Nikhil Parthasarathy, and others
+year: 2025
+url: https://arxiv.org/abs/2502.14786
+type: paper
+accessed: 2026-12-15
+notes: SigLIP2 vision and text encoders from a captioned web corpus, sigmoid training objective, multilingual. The backbone ORTHO-CAS adapts.

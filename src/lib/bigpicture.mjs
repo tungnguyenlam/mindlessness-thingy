@@ -77,6 +77,29 @@ export const PIPELINES = {
       { id: 'signal', label: 'Training signal', link: 'contrastive-world-models' },
     ],
   },
+  retrieval: {
+    label: 'image–text retrieval, from a query to a ranked list',
+    parts: [
+      { id: 'query', label: 'Text query' },
+      { id: 'gallery', label: 'Image gallery' },
+      { id: 'enc', label: 'Encoders', link: 'clip' },
+      { id: 'index', label: 'Embedding index' },
+      { id: 'search', label: 'Top-k search', link: 'hubness' },
+      { id: 'rerank', label: 'Reranker', link: 'reranking' },
+      { id: 'calib', label: 'Calibration', link: 'platt-scaling' },
+      { id: 'match', label: 'Assignment', link: 'assignment-matching' },
+      { id: 'out', label: 'Ranked list' },
+    ],
+  },
+  finetune: {
+    label: 'adapting a pretrained model to a task, from frozen weights to an adapted model',
+    parts: [
+      { id: 'pre', label: 'Pretrained weights' },
+      { id: 'data', label: 'Task data' },
+      { id: 'adapt', label: 'Trainable add-on', link: 'lora' },
+      { id: 'tuned', label: 'Adapted model' },
+    ],
+  },
   learn: {
     label: 'learning from data, from a training set to test error',
     parts: [
@@ -142,6 +165,18 @@ export const PLACES = {
   'bias-variance-tradeoff': { pipe: 'learn', at: 'test', short: 'Bias–variance', role: 'splits test error into its parts' },
   'double-descent': { pipe: 'learn', at: 'model', short: 'Double descent', role: 'how error moves as the model grows' },
   'kernel-methods-and-svm': { pipe: 'learn', at: 'fit', short: 'Kernels & SVM', role: 'finds a max-margin boundary in a kernel feature space' },
+  clip: { pipe: 'retrieval', at: 'enc', short: 'CLIP / SigLIP', role: 'one vector per image and per query, trained so matches land close' },
+  reranking: { pipe: 'retrieval', at: 'rerank', short: 'Reranker', role: 're-scores the shortlist with a model that reads query and image together' },
+  hubness: { pipe: 'retrieval', at: 'search', short: 'Hubness', role: 'a few images end up near too many queries' },
+  'assignment-matching': { pipe: 'retrieval', at: 'match', short: 'Assignment', role: 'hands each image to at most one query' },
+  'platt-scaling': { pipe: 'retrieval', at: 'calib', short: 'Platt scaling', role: 'turns scores into probabilities so the stages can be compared' },
+  'retrieval-metrics': { pipe: 'retrieval', at: 'out', short: 'R@k and mAP', role: 'scores how good the ranking is' },
+  lora: { pipe: 'finetune', at: 'adapt', short: 'LoRA', role: 'a low-rank add-on trained instead of the whole model' },
+  dora: { pipe: 'finetune', at: 'adapt', short: 'DoRA', role: 'splits the update into magnitude and direction' },
+  'wise-ft': { pipe: 'finetune', at: 'tuned', short: 'WiSE-FT', role: 'averages the fine-tuned and zero-shot weights' },
+  'feature-orthogonalization': { pipe: 'finetune', at: 'adapt', short: 'Orthogonal heads', role: 'forces two heads to describe different things' },
+  'coreset-selection': { pipe: 'learn', at: 'data', short: 'Core-set', role: 'picks a small training set that covers the task' },
+  sim2real: { pipe: 'learn', at: 'test', short: 'Sim2Real', role: 'train on synthetic data, test on the real world' },
 };
 
 /** Tokenizer notes sit on the tokenizer part. */

@@ -1,0 +1,77 @@
+---
+title: "LoRA: low-rank adaptation of a frozen model"
+kind: concept
+summary: "Freeze the pretrained weights and learn a low-rank update instead: a small pair of matrices that is cheap to train, cheap to store, and can be swapped per task."
+domains: [training]
+prerequisites: []
+builds_on: []
+contrasts_with: []
+related: [wise-ft]
+sources: [lora-paper]
+status: draft
+updated: 2026-12-15
+---
+
+Fine-tuning a large pretrained model means updating every weight, for every task: gigabytes of task-specific copies, and a training run that moves the model away from what it already knew. LoRA changes the question. Instead of learning a full update $\Delta W$ for a weight $W$, it learns a low-rank factorization of that update, and leaves $W$ frozen <Cite id="lora-paper" where="abstract" />.
+
+<ArchDiagram
+  title="The frozen weight and the learned add-on"
+  caption="The pretrained weight W is never updated. The update is the product of two thin matrices, a down-projection to rank r and an up-projection back. At inference the two can be folded into W."
+  blocks={[
+    { id: 'x', label: 'Input', sub: 'd', role: 'activation' },
+    { id: 'w', label: 'Frozen weight', sub: 'd → d', role: 'weight' },
+    { id: 'a', label: 'Down-project', sub: 'd → r', role: 'weight' },
+    { id: 'b', label: 'Up-project', sub: 'r → d', role: 'weight' },
+    { id: 'sum', label: 'Adapted weight', sub: 'W + B·A', role: 'op' },
+    { id: 'y', label: 'Output', sub: 'd', role: 'activation' },
+  ]}
+  edges={[
+    { from: 'x', to: 'w' },
+    { from: 'x', to: 'a' },
+    { from: 'a', to: 'b' },
+    { from: 'w', to: 'sum' },
+    { from: 'b', to: 'sum' },
+    { from: 'sum', to: 'y' },
+  ]}
+  frames={[
+    { say: 'The input travels the frozen weight and the add-on in parallel.', add: ['x', 'w', 'a', 'b', 'sum', 'y'], flow: ['x>w', 'x>a'] },
+    { say: 'Only the two thin matrices ever receive gradients.', add: [], hot: ['a', 'b'] },
+    { say: 'After training, the product can be folded into the frozen weight.', add: [], hot: ['sum'] },
+  ]}
+/>
+
+## The idea
+
+A weight $W$ maps a $d$-dimensional input to a $d$-dimensional output. LoRA replaces the full update with $\Delta W = B \cdot A$, where $A$ maps $d \to r$ and $B$ maps $r \to d$, and $r$ is far smaller than $d$ <Cite id="lora-paper" where="abstract" />. The forward pass computes $Wx + BAx$: the frozen path and the add-on path run in parallel and add up.
+
+The rank $r$ is the only real knob. Small $r$ means fewer trainable numbers and a stronger constraint on how far the adaptation can move; the paper's analysis of rank-deficiency in language-model adaptation is what explains why a low rank can still carry a task <Cite id="lora-paper" where="abstract" />.
+
+## What it buys
+
+The trainable parameters drop from $d_{\text{out}} \times d_{\text{in}}$ for the whole weight to roughly $r \times (d_{\text{out}} + d_{\text{in}})$ across the pair, so optimizer state and gradients shrink with them <Cite id="lora-paper" where="abstract" />. Against Adam fine-tuning of GPT-3 175B, the paper reports 10,000× fewer trainable parameters, a third of the GPU memory, and quality on par with or better than fine-tuning <Cite id="lora-paper" where="abstract" />.
+
+<Calc
+  title="Trainable parameters: full update vs the add-on"
+  inputs={[
+    { id: 'din', label: 'Input width', min: 256, max: 8192, step: 256, value: 4096 },
+    { id: 'dout', label: 'Output width', min: 256, max: 8192, step: 256, value: 4096 },
+    { id: 'r', label: 'Rank r', min: 1, max: 128, step: 1, value: 16 },
+  ]}
+  outputs={[
+    { label: 'Full update', expr: 'din * dout', format: 'number', role: 'weight' },
+    { label: 'Low-rank add-on', expr: 'r * (din + dout)', format: 'number', role: 'weight' },
+    { label: 'Reduction factor', expr: '(din * dout) / (r * (din + dout))', format: 'ratio', role: 'op' },
+  ]}
+  bars
+  note="Example widths. The full update stores one number per input-output pair; the add-on stores only the two thin matrices."
+/>
+
+Two practical wins follow from the factorization. Task-specific copies are small, so many tasks can share one frozen backbone with their own add-on, and the add-on can be discarded or swapped at inference. And because $W + BA$ is itself a matrix, the update can be folded into the frozen weight after training, leaving no extra inference cost.
+
+## Where it sits
+
+LoRA adapts the direction of a weight's update but couples magnitude and direction together; [[dora]] separates the two and recovers more of full fine-tuning. Freezing most of the model also limits how far adaptation can drift from the pretrained prior, which is why adaptation methods that keep the prior are more robust when the test world shifts, the problem [[sim2real]] describes. The [[ortho-cas]] project adapts a SigLIP2 encoder with LoRA-style add-ons under a tight memory budget.
+
+<Callout type="pitfall">
+Low rank is a constraint, not a free lunch. If the task needs a change that does not fit in rank $r$, training plateaus at a worse loss than full fine-tuning, and raising $r$ is the first thing to try.
+</Callout>

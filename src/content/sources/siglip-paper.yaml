@@ -1,0 +1,8 @@
+title: "Sigmoid Loss for Language Image Pre-Training"
+short: SigLIP paper
+authors: Xiaohua Zhai, Basil Mustafa, Alexander Kolesnikov, Lucas Beyer
+year: 2023
+url: https://arxiv.org/abs/2303.15343
+type: paper
+accessed: 2026-12-15
+notes: The pairwise sigmoid loss for language-image pre-training, replacing softmax over the whole similarity batch; scales better with batch size than the contrastive softmax loss.

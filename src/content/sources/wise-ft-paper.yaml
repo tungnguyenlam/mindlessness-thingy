@@ -1,0 +1,8 @@
+title: "Robust Fine-tuning of Zero-shot Models via Weighted Averaging"
+short: WiSE-FT paper
+authors: Mitchell Wortsman, Gabriel Ilharco, Samir Yitzhak Gadre, Rebecca Roelofs, Raphael Gontijo-Lopes, Ari S. Morcos, and others
+year: 2021
+url: https://arxiv.org/abs/2109.01903
+type: paper
+accessed: 2026-12-15
+notes: Averages zero-shot and fine-tuned weights into one model; the fine-tuned model keeps its accuracy and the result is more robust under distribution shift, thanks to a flatter, wider loss basin.

@@ -1,0 +1,70 @@
+---
+title: "Two-stage retrieval and rerankers"
+kind: concept
+summary: "Retrieve with a fast two-tower model, then re-score the shortlist with a slower model that reads the query and the candidate together."
+domains: [multimodal, retrieval]
+prerequisites: [clip]
+builds_on: []
+contrasts_with: []
+related: [hubness]
+sources: [qwen3-vl-reranker-card, ortho-cas-proposal]
+status: draft
+updated: 2026-12-15
+---
+
+A [[clip]]-style encoder scores a query and an image separately: each becomes one vector, and the score is their dot product. That independence is what makes search cheap, and it is also the accuracy limit, because the two sides never see each other while being encoded. A reranker is the second model that fixes this: it reads the query and the candidate together and outputs one relevance score <Cite id="qwen3-vl-reranker-card" />.
+
+<ArchDiagram
+  title="Two stages, two models"
+  caption="Stage one encodes the query and the image separately and compares vectors; stage two feeds the pair into one model. Stage one can index a whole gallery, stage two can only afford a shortlist."
+  blocks={[
+    { id: 'in', label: 'Query + candidate', role: 'op' },
+    { id: 'e1', label: 'Separate encoders', sub: 'T → d, I → d', role: 'weight', link: 'clip' },
+    { id: 'v', label: 'Vectors', sub: 'q: d, g: d', role: 'activation' },
+    { id: 'dot', label: 'Dot product', sub: 'cos(q, g)', role: 'op' },
+    { id: 'e2', label: 'Joint encoder', sub: '(q, I) → s', role: 'weight' },
+    { id: 's', label: 'Relevance score', sub: 's', role: 'activation' },
+  ]}
+  edges={[
+    { from: 'in', to: 'e1' },
+    { from: 'e1', to: 'v' },
+    { from: 'v', to: 'dot' },
+    { from: 'in', to: 'e2' },
+    { from: 'e2', to: 's' },
+  ]}
+/>
+
+## Why a joint model sees more
+
+In the two-tower design, the query vector has to decide what matters before it has seen a single image. A reranker processes both sides as one input, so its attention can compare specific words against specific regions of the image. Model cards for rerankers such as Qwen3-VL-Reranker describe exactly this two-stage pattern: an embedding model recalls cheaply, and the reranker refines the results <Cite id="qwen3-vl-reranker-card" />.
+
+## What a rerank costs
+
+Stage one is dot products against stored vectors, and the image vectors are computed once and reused for every query. Stage two cannot be indexed: a reranker's score depends on the pair, so it must run once per candidate. That makes the shortlist size $k$ the reranker's budget knob.
+
+<Calc
+  title="Work per query, stage one vs stage two"
+  inputs={[
+    { id: 'n', label: 'Gallery images M', min: 1000, max: 100000, step: 1000, value: 10000 },
+    { id: 'k', label: 'Shortlist k', min: 1, max: 500, value: 100 },
+  ]}
+  outputs={[
+    { label: 'Dot products (stage one)', expr: 'n', format: 'number', role: 'op' },
+    { label: 'Joint passes (stage two)', expr: 'k', format: 'number', role: 'op' },
+    { label: 'Passes per gallery image', expr: 'k / n', format: 'ratio', role: 'op' },
+  ]}
+  bars
+  note="Example sizes. A dot product is one multiply-add per vector component; a joint pass is a full forward pass of the reranker, many orders of magnitude heavier. Raising k costs linearly."
+/>
+
+## When not to rerank
+
+Reranking every query is wasteful when most queries are already settled by stage one. A router can send only the uncertain queries to the reranker: one built on top of a SigLIP2 encoder for AI City Track 4 routes about a third of its queries and reports 45–50× lower reranking compute than reranking all of them with a large ensemble <Cite id="ortho-cas-proposal" where="§3" />. The design of that router lives in the [[ortho-cas]] note; the general idea is just gating, the same pattern as [[moe]] routing tokens to experts.
+
+## What it costs
+
+The reranker adds a second model to memory and latency: a 2B-parameter reranker has to sit beside the encoder, even though it only ever sees shortlists. And its reach is bounded by stage one. If the true match is not in the top $k$, no reranker can bring it back, so reranking trades latency for precision, never for recall beyond the shortlist.
+
+<Callout type="pitfall">
+Scores from stage one and stage two live on different scales. Comparing a dot product against a reranker score directly, or mixing them, needs a calibration step first; see [[platt-scaling]].
+</Callout>

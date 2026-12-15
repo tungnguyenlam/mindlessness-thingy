@@ -1,0 +1,187 @@
+---
+title: "ORTHO-CAS: text-based person anomaly search inside 24 GB"
+kind: system
+summary: "A course project for AI City 2026 Track 4: adapt a frozen SigLIP2 encoder with DoRA, route only uncertain queries to a 2B reranker, and match queries to images one-to-one, all within 24 GB."
+domains: [vision, retrieval]
+prerequisites: [clip, lora, dora, reranking, hubness]
+builds_on: []
+contrasts_with: []
+related: [sim2real, coreset-selection, retrieval-metrics, assignment-matching, platt-scaling, wise-ft, feature-orthogonalization]
+sources: [ortho-cas-proposal, aicity-track4-page, pab-cmp-paper, qwen3-vl-reranker-card, track4-baseline-repo, siglip2-paper, sklearn-calibration-docs, scipy-lsa-docs]
+status: draft
+updated: 2026-12-15
+---
+
+AI City Challenge 2026 Track 4 asks a retrieval question in hard mode: find the pedestrian acting out a free-form text query in a gallery of 36,773 surveillance images, for 1,978 queries, while training only on about 1.02M synthetic diffusion images <Cite id="aicity-track4-page" /> <Cite id="ortho-cas-proposal" where="§1" />. ORTHO-CAS is the course entry for it, built to train and evaluate inside 24 GB of VRAM <Cite id="ortho-cas-proposal" where="§1" />.
+
+Three ideas make it work: adapt a frozen [[clip]]-family encoder without losing its prior, route only uncertain queries to an expensive reranker, and turn scores into one-to-one assignments. This note is where [[lora]], [[dora]], [[reranking]] and [[hubness]] combine.
+
+<ArchDiagram
+  title="The ORTHO-CAS pipeline"
+  caption="Stage one is a cheap dual-encoder search over an index; the router sends only uncertain queries to the reranker; calibrated scores feed a one-to-one assignment. Dashed edges are the confident path that skips the reranker."
+  blocks={[
+    { id: 'gallery', label: 'Gallery images', role: 'op' },
+    { id: 'ienc', label: 'SigLIP2 image encoder', role: 'weight', link: 'clip' },
+    { id: 'q', label: 'Text queries', role: 'op' },
+    { id: 'tenc', label: 'SigLIP2 text encoder', role: 'weight' },
+    { id: 'index', label: 'Embedding index', role: 'cache' },
+    { id: 'topk', label: 'Top-K shortlist', role: 'op' },
+    { id: 'router', label: 'Uncertainty router', role: 'route', link: 'hubness' },
+    { id: 'rr', label: 'Qwen3-VL reranker', role: 'weight', link: 'reranking' },
+    { id: 'calib', label: 'Calibrated scores', role: 'op', link: 'platt-scaling' },
+    { id: 'assign', label: 'One-to-one assignment', role: 'op', link: 'assignment-matching' },
+    { id: 'out', label: 'Results', role: 'op' },
+  ]}
+  edges={[
+    { from: 'gallery', to: 'ienc' },
+    { from: 'ienc', to: 'index' },
+    { from: 'q', to: 'tenc' },
+    { from: 'index', to: 'topk' },
+    { from: 'tenc', to: 'topk' },
+    { from: 'topk', to: 'router' },
+    { from: 'router', to: 'rr', label: 'uncertain' },
+    { from: 'rr', to: 'calib' },
+    { from: 'topk', to: 'assign', label: 'confident' },
+    { from: 'calib', to: 'assign' },
+    { from: 'assign', to: 'out' },
+  ]}
+  frames={[
+    { say: 'The gallery and the queries are encoded into one space.', add: ['gallery', 'ienc', 'q', 'tenc'], flow: ['gallery>ienc', 'q>tenc'] },
+    { say: 'A cheap search against the index returns a shortlist per query.', add: ['index', 'topk'], flow: ['index>topk', 'tenc>topk'] },
+    { say: 'The router sends only uncertain queries to the reranker.', add: ['router', 'rr'], flow: ['topk>router', 'router>rr'], hot: ['router'] },
+    { say: 'Calibrated scores then hand every image to at most one query.', add: ['calib', 'assign', 'out'], flow: ['rr>calib', 'calib>assign'] },
+  ]}
+/>
+
+## Pillar 1: adapt without losing the prior
+
+The backbone is the frozen `SigLIP2-SO400M-384` dual encoder <Cite id="siglip2-paper" /> <Cite id="ortho-cas-proposal" where="§3" />. Adaptation attaches [[dora]] add-ons (rank 16, about 1.5% trainable parameters) to the upper transformer blocks <Cite id="ortho-cas-proposal" where="§3" />. Two lightweight heads read the adapted features: an appearance residual $z_{\text{app}}$ and an action residual $z_{\text{act}}$. To stop appearance from swallowing the action signal, the action residual is projected orthogonal to the appearance residual in the forward pass <Cite id="ortho-cas-proposal" where="§3" />:
+
+$$\tilde{z}_{\text{act}} = \operatorname{norm}\!\left(z_{\text{act}} - \frac{\langle z_{\text{act}}, z_{\text{app}} \rangle}{\|z_{\text{app}}\|_2^2 + \epsilon}\, z_{\text{app}}\right)$$
+
+That is Gram-Schmidt orthogonalization applied to features, the idea behind [[feature-orthogonalization]]. Hard negatives come from the data itself: for each anchor, the method mines a gallery image with cosine similarity at least 0.75 but a different action label, validated on 86.23% of images <Cite id="ortho-cas-proposal" where="§3" />.
+
+<ArchDiagram
+  title="WiSE-Ortho-DoRA: two residuals, kept apart"
+  caption="The frozen encoder feeds two heads. The action residual is stripped of its appearance component, and the final retrieval vector keeps a slice of the frozen prior next to the adapted parts, gated by β and a query-conditioned action weight α."
+  blocks={[
+    { id: 'enc', label: 'Frozen SigLIP2 encoder', sub: 'T → d, I → d', role: 'weight', link: 'clip' },
+    { id: 'zapp', label: 'Appearance residual', sub: 'z_app: d', role: 'activation' },
+    { id: 'zact', label: 'Action residual', sub: 'z_act: d', role: 'activation' },
+    { id: 'orth', label: 'Gram-Schmidt step', role: 'op' },
+    { id: 'zactp', label: 'Orthogonal action', sub: 'z̃_act: d', role: 'activation' },
+    { id: 'e', label: 'Retrieval vector', sub: 'e: d', role: 'activation' },
+  ]}
+  edges={[
+    { from: 'enc', to: 'zapp' },
+    { from: 'enc', to: 'zact' },
+    { from: 'zact', to: 'orth' },
+    { from: 'zapp', to: 'orth' },
+    { from: 'orth', to: 'zactp' },
+    { from: 'zapp', to: 'e' },
+    { from: 'zactp', to: 'e' },
+    { from: 'enc', to: 'e', label: 'prior v_0' },
+  ]}
+/>
+
+The prior stays in the vector on purpose. The final retrieval vector concatenates the frozen prior $v_0$ with gated residuals, $e = [\sqrt{1-\beta}\,v_0,\; \sqrt{\beta(1-\alpha)}\,z_{\text{app}},\; \sqrt{\beta\alpha}\,\tilde{z}_{\text{act}}]$, where $\beta \in (0,1)$ is a WiSE-FT-style residual gate and $\alpha(T)$ weights the action part per query <Cite id="ortho-cas-proposal" where="§3" />. A KL term against the frozen model's outputs joins the loss, and the training pool is a 200k core-set built by [[coreset-selection]] <Cite id="ortho-cas-proposal" where="§3" />. Keeping the prior close is the answer to the [[sim2real]] shift: the synthetic-trained model still has to behave like the zero-shot model on real frames.
+
+## Pillar 2: spend the reranker where it helps
+
+Reranking every query with a vision-language model is what the leaderboard leaders do, at roughly 98,900 cross-encoder passes with 8B models <Cite id="track4-baseline-repo" /> <Cite id="ortho-cas-proposal" where="§1" />. ORTHO-CAS instead routes: a query goes to the [[reranking]] stage only when stage one looks unsafe, triggered by domain-adaptive margin quantiles, disagreement between the appearance and action heads, and [[hubness]] collisions <Cite id="ortho-cas-proposal" where="§3" />. The reranker is `Qwen3-VL-Reranker-2B`, which reads the full query and each shortlisted image together <Cite id="qwen3-vl-reranker-card" />.
+
+<Spec
+  title="What routing buys, per the proposal"
+  rows={[
+    { label: 'Queries routed to the reranker', value: '~30–35% (~600–700 of 1,978)', source: 'ortho-cas-proposal', where: '§3' },
+    { label: 'Shortlist per routed query', value: 'Top-K = 12', source: 'ortho-cas-proposal', where: '§3' },
+    { label: 'Reranker passes', value: '~7.2k–8.4k (2B model)', source: 'ortho-cas-proposal', where: '§3' },
+    { label: 'Baseline passes', value: '~98.9k (8B models)', source: 'ortho-cas-proposal', where: '§3' },
+    { label: 'Rerank compute vs baseline', value: '~45–50× lower', source: 'ortho-cas-proposal', where: '§3' },
+    { label: 'Reranker VRAM', value: '~5 GB BF16, ~3 GB INT4', source: 'ortho-cas-proposal', where: '§3' },
+  ]}
+/>
+
+Two audits make the case for routing. Real test margins are about 4.6× tighter than synthetic ones, so fixed thresholds tuned on synthetic data misfire, and batch quantiles adapt to the deployed batch instead <Cite id="ortho-cas-proposal" where="§2, Exp 2B" />. And a compact 230M end-to-end cross-encoder already drops to 67.25 mAP under Sim2Real transfer, so a small reranker must be spent selectively, not spread thin <Cite id="ortho-cas-proposal" where="§1" />. The router keeps the pipeline streaming-safe: each query's decision uses only its own batch statistics, unlike the closed-world global matching the top leaderboard systems rely on <Cite id="ortho-cas-proposal" where="§1" />.
+
+## Pillar 3: calibrate, then assign
+
+Stage-one similarities and reranker scores live on different scales, and the 30.18% top-1 collision rate says several queries want the same image <Cite id="ortho-cas-proposal" where="§2, Exp 2B" />. `CH-SIA` fixes both in two steps. First, [[platt-scaling]] turns scores into probabilities, the standard sigmoid calibration <Cite id="sklearn-calibration-docs" />. Then a minimum-cost assignment hands each image to at most one query, the [[assignment-matching]] problem solved with the Hungarian method <Cite id="scipy-lsa-docs" />. The cost carries an entropy-weighted slack:
+
+$$\Delta_q = \Delta_0\,(1 - \hat{H}(p_q))$$
+
+Confident queries (low entropy $\hat{H}$) pay steeply to keep their top pick; ambiguous queries flex to alternate candidates. The batch solve takes under five seconds on CPU <Cite id="ortho-cas-proposal" where="§3" />. The proposal evaluates the module under both streaming and batch protocols, because global matching is unavailable in live deployment <Cite id="ortho-cas-proposal" where="§1" />.
+
+<ArchDiagram
+  title="From scores to a matching"
+  caption="Raw similarities become probabilities through calibration; the assignment step then spends them under a one-image-per-query constraint, with the entropy slack deciding who yields."
+  blocks={[
+    { id: 's', label: 'Stage scores', sub: 'q × M', role: 'activation' },
+    { id: 'cal', label: 'Platt calibration', role: 'op', link: 'platt-scaling' },
+    { id: 'p', label: 'Probabilities', sub: 'p_ij', role: 'activation' },
+    { id: 'cost', label: 'Entropy-weighted cost', role: 'op' },
+    { id: 'match', label: 'Min-cost assignment', role: 'op', link: 'assignment-matching' },
+    { id: 'm', label: 'Matching', sub: 'one image per query', role: 'activation' },
+  ]}
+  edges={[
+    { from: 's', to: 'cal' },
+    { from: 'cal', to: 'p' },
+    { from: 'p', to: 'cost' },
+    { from: 'cost', to: 'match' },
+    { from: 'match', to: 'm' },
+  ]}
+/>
+
+## What the audits found
+
+Six zero-training audits on the PAB2026 shards and the full real gallery shaped every design choice above <Cite id="ortho-cas-proposal" where="§2" />. The numbers that matter most:
+
+<Spec
+  title="Pilot audit numbers (preliminary, internal)"
+  rows={[
+    { label: 'Real test gallery', value: '36,773 images, 1,978 queries (1,972 unique)', source: 'ortho-cas-proposal', where: '§1–§2' },
+    { label: 'FP16 index of the real gallery', value: '84.72 MB, < 1.0 ms/query search', source: 'ortho-cas-proposal', where: '§2' },
+    { label: 'Queries over the 64-token limit', value: '31.95% (632 of 1,978), max 127 tokens', source: 'ortho-cas-proposal', where: '§2, Exp 1B' },
+    { label: 'Unique top-1 images', value: '1,640 for 1,978 queries', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Top-1 collisions', value: '30.18% direct, 48.08% in another top-2', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Real vs synthetic score margins', value: 'median 0.00653 vs 0.03003 (~4.6× tighter)', source: 'ortho-cas-proposal', where: '§2, Exp 2B' },
+    { label: 'Long-query fusion gain', value: '+4.27 pp R@1 on >64-token queries', source: 'ortho-cas-proposal', where: '§2, Exp 2C' },
+    { label: 'Synthetic validation split', value: '18.6:1 gallery-to-query ratio, mirroring the real test', source: 'ortho-cas-proposal', where: '§3' },
+  ]}
+  note="All rows from the internal proposal; the audits are preliminary and not peer reviewed."
+/>
+
+The 64-token finding is why stage one fuses long queries without retraining: sentence-window scoring with 0.7 mean + 0.3 max over ≤64-token windows, or a single-vector sliding head-tail variant at zero extra search cost <Cite id="ortho-cas-proposal" where="§2, Exp 2C" />. The collision numbers are why [[hubness]] suppression (QB-Norm or dual softmax) runs before routing <Cite id="ortho-cas-proposal" where="§3" />.
+
+## The ladder
+
+The proposal commits to an ablation ladder, each rung adding one pillar so every gain is attributable <Cite id="ortho-cas-proposal" where="§4" />:
+
+<Stepper title="The ablation ladder">
+  <Step title="B0: frozen baseline">
+    Frozen `SigLIP2-SO400M-384` with the 64-token encoding. The zero-training reference point; the audits above already ran on it.
+  </Step>
+  <Step title="B1: training-free fixes">
+    B0 plus long-query fusion and QB-Norm hubness suppression. No training at all, just better use of the frozen encoder.
+  </Step>
+  <Step title="M1: first adaptation">
+    B1 plus vanilla DoRA trained on the 200k Action×Scene core-set. The first rung where learned weights enter.
+  </Step>
+  <Step title="M2: orthogonal decoupling">
+    M1 plus WiSE-Ortho-DoRA: Gram-Schmidt decoupling, embedding-mined counterfactual loss and the KL term against the frozen model.
+  </Step>
+  <Step title="M3: routed verification">
+    M2 plus the batch-quantile routed Qwen3-VL-Reranker-2B. This is the streaming-safe ORTHO-CAS.
+  </Step>
+  <Step title="M4: calibrated assignment">
+    M3 plus CH-SIA, the Platt-calibrated entropy-weighted assignment, evaluated under both streaming and batch protocols.
+  </Step>
+</Stepper>
+
+Evaluation metrics are mAP, R@1, R@5, R@10, R@12, peak VRAM, GPU-hours, ms/query and index size, as covered in [[retrieval-metrics]] <Cite id="ortho-cas-proposal" where="§4" />.
+
+## What it reuses
+
+Nothing here is invented from scratch. The encoder family is [[clip]] (SigLIP 2); the adaptation is [[lora]] refined by [[dora]]; the second stage is [[reranking]] with a released 2B model; the collision fix draws on [[hubness]] and its QB-Norm/dual-softmax remedies; the data recipe is [[coreset-selection]] over a synthetic pool; the robustness stance is [[sim2real]]; the final step is [[assignment-matching]] on [[platt-scaling]]-calibrated scores. The official baseline it is measured against is the organizers' multi-VLM ensemble <Cite id="track4-baseline-repo" />.
+
+The working repository is [tungnguyenlam/cv-aicity-track4](https://github.com/tungnguyenlam/cv-aicity-track4): proposal, pilot-audit scripts and worklog live there. Status of every number above: the proposal is an internal course document, so its measurements are preliminary until the ablation ladder runs.
