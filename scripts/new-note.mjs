@@ -45,6 +45,7 @@ contrasts_with: []
 related: []
 sources: []${steps}
 status: stub
+created: ${today}
 updated: ${today}
 ---
 

@@ -10,7 +10,11 @@ export interface GraphNode {
   kind: Note['data']['kind'];
   status: Note['data']['status'];
   summary: string;
+  /** Added in the last week of activity (within RECENT_DAYS of the newest note); ringed on the map. */
+  recent: boolean;
 }
+
+export const RECENT_DAYS = 7;
 
 export interface GraphEdge {
   from: string;
@@ -61,12 +65,15 @@ async function build(): Promise<Graph> {
     for (const to of extractWikilinks(n.body ?? '')) add(n.id, to, 'mentions');
   }
 
+  const newest = Math.max(...entries.map((n) => n.data.created.valueOf()));
+  const cutoff = newest - RECENT_DAYS * 86_400_000;
   const nodes = entries.map((n) => ({
     slug: n.id,
     title: n.data.title,
     kind: n.data.kind,
     status: n.data.status,
     summary: n.data.summary,
+    recent: n.data.created.valueOf() >= cutoff,
   }));
   return { notes, nodes, edges };
 }

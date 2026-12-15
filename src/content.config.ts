@@ -27,6 +27,8 @@ const notes = defineCollection({
       sources: slugs,
       steps: slugs,
       status: z.enum(['stub', 'draft', 'reviewed', 'verified']),
+      /** The day the note was first added (stub or not); drives "Recently added" on the home page. */
+      created: z.coerce.date(),
       updated: z.coerce.date(),
     })
     .refine((d) => d.kind !== 'path' || d.steps.length > 0, {

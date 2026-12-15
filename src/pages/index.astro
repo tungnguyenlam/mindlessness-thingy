@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import GlobalGraph from '../components/GlobalGraph.astro';
 import NoteIndex from '../components/NoteIndex.astro';
 import StatusMark from '../components/StatusMark.astro';
-import { getGraph } from '../lib/graph';
+import { getGraph, RECENT_DAYS } from '../lib/graph';
 import { noteUrl } from '../lib/url';
 
 const g = await getGraph();
@@ -13,8 +13,22 @@ const conceptsCount = all.filter((n) => n.data.kind === 'concept').length;
 const systemsCount = all.filter((n) => n.data.kind === 'system').length;
 const written = all.filter((n) => n.data.status !== 'stub').length;
 const pct = Math.round((written / Math.max(1, all.length)) * 100);
-const recent = all
-  .filter((n) => n.data.status !== 'stub')
+// Newest written notes first; on a shared day, systems (the project a batch was written for) lead.
+const kindRank = { system: 0, concept: 1, path: 2 } as const;
+const writtenNotes = all.filter((n) => n.data.status !== 'stub');
+const added = [...writtenNotes]
+  .sort(
+    (a, b) =>
+      b.data.created.valueOf() - a.data.created.valueOf() ||
+      kindRank[a.data.kind] - kindRank[b.data.kind] ||
+      a.data.title.localeCompare(b.data.title),
+  )
+  .slice(0, 8);
+const newest = added[0]?.data.created.valueOf() ?? 0;
+const addedThisWeek = writtenNotes.filter((n) => n.data.created.valueOf() >= newest - RECENT_DAYS * 86_400_000).length;
+const addedIds = new Set(added.map((n) => n.id));
+const recent = writtenNotes
+  .filter((n) => !addedIds.has(n.id))
   .sort((a, b) => b.data.updated.valueOf() - a.data.updated.valueOf())
   .slice(0, 6);
 
@@ -68,6 +82,34 @@ const domains = [...domainMap.entries()]
       </header>
       <GlobalGraph />
     </section>
+
+    {
+      added.length > 0 && (
+        <section class="added" aria-labelledby="added-title">
+          <div class="added-head">
+            <h2 id="added-title" class="ui">Recently added</h2>
+            <p class="ui">
+              {addedThisWeek} new {addedThisWeek === 1 ? 'note' : 'notes'} in the latest week, ringed on the map. Hover one to find it.
+            </p>
+          </div>
+          <ol class="added-list">
+            {added.map((n, i) => (
+              <li style={`--i: ${i}`}>
+                <a href={noteUrl(n.id)} data-slug={n.id} data-graph-focus={n.id} class="added-card">
+                  <span class="added-meta ui">
+                    <StatusMark status={n.data.status} kind={n.data.kind} />
+                    <span>{n.data.kind}</span>
+                    <time datetime={n.data.created.toISOString().slice(0, 10)}>{fmtDate(n.data.created)}</time>
+                  </span>
+                  <span class="added-title ui">{n.data.title}</span>
+                  <span class="added-summary">{n.data.summary}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )
+    }
 
     <div class="below">
       <section class="paths" aria-labelledby="paths-title">
@@ -221,12 +263,119 @@ const domains = [...domainMap.entries()]
     gap: 0.25rem 0.9rem;
     color: var(--ink-soft);
   }
+  .added {
+    margin-top: 2rem;
+  }
+  .added-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1.5rem;
+    margin-bottom: 0.85rem;
+  }
+  .added-head h2 {
+    margin: 0;
+  }
+  .added-head p {
+    margin: 0;
+    font-size: var(--step--1);
+    color: var(--ink-faint);
+  }
+  .added-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: 0.75rem;
+  }
+  .added-list li {
+    display: flex;
+    min-width: 0;
+  }
+  .added-card {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.75rem 0.9rem 0.85rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--rule-soft);
+    border-radius: var(--radius-panel);
+    text-decoration: none;
+    color: inherit;
+    overflow: hidden;
+    transition:
+      border-color calc(5 * var(--f)) var(--ease-fade),
+      transform calc(4 * var(--f)) var(--ease-snap);
+  }
+  .added-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--role-activation);
+    opacity: 0.55;
+    transition: opacity calc(5 * var(--f)) var(--ease-fade);
+  }
+  .added-card:hover,
+  .added-card:focus-visible {
+    border-color: var(--ink-faint);
+    transform: translateY(-1px);
+  }
+  .added-card:hover::before,
+  .added-card:focus-visible::before {
+    opacity: 1;
+  }
+  .added-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: var(--step--1);
+    color: var(--ink-faint);
+  }
+  .added-meta time {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  .added-title {
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  .added-card:hover .added-title {
+    text-decoration: underline;
+  }
+  .added-summary {
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: var(--ink-soft);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .added-list li {
+      animation: added-in calc(8 * var(--f)) var(--ease-fade) both;
+      animation-delay: calc(var(--i) * 45ms + 250ms);
+    }
+  }
+  @keyframes added-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
   .below {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(18rem, 20vw, 25rem);
     gap: clamp(1.5rem, 4vw, 3.5rem);
     align-items: start;
-    margin-top: 2.25rem;
+    margin-top: 2.5rem;
   }
   .index {
     position: sticky;

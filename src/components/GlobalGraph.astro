@@ -22,6 +22,7 @@ import { url } from '../lib/url';
     <span><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" /></svg>System</span>
     <span><svg viewBox="0 0 12 12"><circle class="filled" cx="6" cy="6" r="4.2" /></svg>Verified</span>
     <span><svg viewBox="0 0 12 12"><circle class="stub" cx="6" cy="6" r="4.2" /></svg>Stub</span>
+    <span><svg viewBox="0 0 16 16"><circle class="ring" cx="8" cy="8" r="6.6" /><circle cx="8" cy="8" r="3.6" /></svg>New this week</span>
     <span><svg viewBox="0 0 24 12"><path class="line" d="M1 6 H23" /></svg>Read first</span>
     <span><svg viewBox="0 0 24 12"><path class="line weak" d="M1 6 H23" /></svg>Mentions</span>
   </div>
@@ -43,6 +44,7 @@ import { url } from '../lib/url';
     title: string;
     kind: string;
     status: string;
+    recent?: boolean;
   }
   interface E {
     source: N | string;
@@ -146,8 +148,9 @@ import { url } from '../lib/url';
       defs.append(marker);
       const world = el('g', { class: 'world' });
       const linkLayer = el('g', { class: 'links' });
+      const pulseLayer = el('g', { class: 'pulses' });
       const nodeLayer = el('g', { class: 'nodes' });
-      world.append(linkLayer, nodeLayer);
+      world.append(linkLayer, pulseLayer, nodeLayer);
       svg.append(defs, world);
 
       const lineEls = links.map((l) => {
@@ -175,7 +178,12 @@ import { url } from '../lib/url';
               : el('circle', { r });
         const label = el('text', { x: r + 4, y: 3.5 });
         label.textContent = n.title;
-        a.append(hit, shape, label);
+        a.append(hit);
+        if (n.recent) {
+          a.classList.add('recent');
+          a.append(el('circle', { r: r + 4.5, class: 'ring' }), el('circle', { r: r + 4.5, class: 'ripple' }));
+        }
+        a.append(shape, label);
         nodeLayer.append(a);
         return a;
       });
@@ -206,22 +214,21 @@ import { url } from '../lib/url';
           forceY<N>((d) => depth.get(d.slug)! * ROW).strength(0.9),
         );
 
+      // Settle the whole layout before anything is drawn: the camera is framed once on the final
+      // shape and every load lays out the same way (keep-place). The opening is then a tween into
+      // that layout, not a live simulation, so nothing jitters or rescales while it plays.
+      sim.stop();
+      sim.tick(300);
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reduced) {
-        sim.stop();
-        sim.tick(300);
-      } else {
-        // Pre-tick so the map opens already organised instead of exploding from a grid.
-        sim.tick(70);
-        sim.alpha(0.35);
-      }
 
       let userMoved = false;
       let sx = 1;
+      let sy = 1;
       let k = 1;
       let tx = 0;
       let ty = 0;
       let activeFilter: FilterKind = 'all';
+      let revealing = false;
 
       const setUserMoved = (moved: boolean) => {
         userMoved = moved;
@@ -239,31 +246,36 @@ import { url } from '../lib/url';
         const labelRoom = vw < 520 ? 84 : 150;
         const xMin = Math.min(...xs);
         const xMax = Math.max(...xs);
-        const y0 = Math.min(...ys) - 18;
-        const y1 = Math.max(...ys) + 18;
-        const spanY = Math.max(1, y1 - y0);
+        const yMin = Math.min(...ys);
+        const yMax = Math.max(...ys);
         const spanX = Math.max(1, xMax - xMin);
         const wantK = Math.min(1.25, (vw - pad * 2) / (spanX + labelRoom));
-        k = Math.min(wantK, (vh - pad * 2) / spanY);
+        k = Math.min(wantK, (vh - pad * 2) / Math.max(1, yMax - yMin + 36));
         sx = Math.max(1, Math.min(2.2, ((vw - pad * 2) / k - labelRoom) / spanX));
+        // A wide map leaves the height unused; spread the rows apart (not the text) to fill it, which
+        // also gives crowded labels more room.
+        sy = Math.max(1, Math.min(1.8, ((vh - pad * 2) / k - 36) / Math.max(1, yMax - yMin)));
+        const y0 = yMin * sy - 18;
+        const y1 = yMax * sy + 18;
         const x0 = xMin * sx - 12;
         const x1 = xMax * sx + labelRoom;
         tx = (vw - (x1 - x0) * k) / 2 - x0 * k;
-        ty = (vh - spanY * k) / 2 - y0 * k;
+        ty = (vh - (y1 - y0) * k) / 2 - y0 * k;
         apply();
       };
 
       const draw = () => {
+        if (revealing) return;
         if (!userMoved) fit();
         links.forEach((l, i) => {
           const s = l.source as N;
           const t = l.target as N;
           lineEls[i].setAttribute('x1', String(s.x! * sx));
-          lineEls[i].setAttribute('y1', String(s.y));
+          lineEls[i].setAttribute('y1', String(s.y! * sy));
           lineEls[i].setAttribute('x2', String(t.x! * sx));
-          lineEls[i].setAttribute('y2', String(t.y));
+          lineEls[i].setAttribute('y2', String(t.y! * sy));
         });
-        nodes.forEach((n, i) => nodeEls[i].setAttribute('transform', `translate(${n.x! * sx},${n.y})`));
+        nodes.forEach((n, i) => nodeEls[i].setAttribute('transform', `translate(${n.x! * sx},${n.y! * sy})`));
       };
       sim.on('tick', draw);
 
@@ -289,6 +301,17 @@ import { url } from '../lib/url';
           ),
         );
       };
+      // Cards elsewhere on the page (Recently added) point at their node on the map.
+      for (const card of document.querySelectorAll<HTMLElement>('[data-graph-focus]')) {
+        const slug = card.dataset.graphFocus!;
+        if (!adj.has(slug)) continue;
+        const on = () => focus(slug);
+        const off = () => focus(null);
+        card.addEventListener('mouseenter', on);
+        card.addEventListener('focus', on);
+        card.addEventListener('mouseleave', off);
+        card.addEventListener('blur', off);
+      }
       nodeEls.forEach((a, i) => {
         a.addEventListener('mouseenter', () => focus(nodes[i].slug));
         a.addEventListener('focus', () => focus(nodes[i].slug));
@@ -342,18 +365,18 @@ import { url } from '../lib/url';
         get: () => {
           if (!userMoved && activeFilter === 'all') return null;
           return {
-            view: userMoved ? { k, tx, ty, sx } : null,
+            view: userMoved ? { k, tx, ty, sx, sy } : null,
             filter: activeFilter,
           };
         },
         set: (s) => {
           const raw = s as
-            | { view?: { k?: number; tx?: number; ty?: number; sx?: number } | null; filter?: FilterKind; k?: number; tx?: number; ty?: number; sx?: number }
+            | { view?: { k?: number; tx?: number; ty?: number; sx?: number; sy?: number } | null; filter?: FilterKind; k?: number; tx?: number; ty?: number; sx?: number }
             | null;
           if (!raw) return;
           const v = 'view' in raw ? raw.view : raw;
           if (v && typeof v.k === 'number') {
-            ({ k, tx = 0, ty = 0, sx = 1 } = v as { k: number; tx: number; ty: number; sx: number });
+            ({ k, tx = 0, ty = 0, sx = 1, sy = 1 } = v as { k: number; tx: number; ty: number; sx: number; sy: number });
             setUserMoved(true);
             apply();
             draw();
@@ -364,7 +387,22 @@ import { url } from '../lib/url';
         },
       };
       if (this.pending) this.view.set(this.pending);
+
+      // Opening: rows appear from the foundations down, each read-first arrow grows from the note
+      // you read first to the note that builds on it, and "mentions" fade in last. Under 1.4 s, so
+      // it finishes inside the trail's settle window. Played once per tab session, so coming back
+      // to the map (or reloading it) shows the settled layout straight away.
+      let firstVisit = true;
+      try {
+        firstVisit = !sessionStorage.getItem('graph-revealed');
+        sessionStorage.setItem('graph-revealed', '1');
+      } catch {
+        firstVisit = false;
+      }
+      if (!reduced && firstVisit && !userMoved) await this.reveal(nodes, links, lineEls, nodeEls, depth, sx, sy, (v) => (revealing = v));
+      draw();
       this.markReady();
+      if (!reduced) this.pulse(svg, pulseLayer, links, () => [sx, sy]);
 
       svg.addEventListener(
         'wheel',
@@ -404,7 +442,7 @@ import { url } from '../lib/url';
         if (drag.node) {
           const [x, y] = toWorld(e);
           drag.node.fx = x / sx;
-          drag.node.fy = y;
+          drag.node.fy = y / sy;
           sim.alphaTarget(0.2).restart();
         } else {
           setUserMoved(true);
@@ -434,6 +472,142 @@ import { url } from '../lib/url';
       );
     }
   }
+  const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+  const easeBack = (t: number) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+  const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+
+  interface XGraph {
+    reveal(
+      nodes: N[],
+      links: E[],
+      lineEls: SVGLineElement[],
+      nodeEls: SVGAElement[],
+      depth: Map<string, number>,
+      sx: number,
+      sy: number,
+      setRevealing: (v: boolean) => void,
+    ): Promise<void>;
+    pulse(svg: SVGSVGElement, layer: SVGGElement, links: E[], getScale: () => [number, number]): void;
+  }
+
+  XGraph.prototype.reveal = function (nodes, links, lineEls, nodeEls, depth, sx, sy, setRevealing) {
+    const maxDepth = Math.max(1, ...depth.values());
+    const STAG = Math.min(120, 560 / maxDepth);
+    const NODE = 520;
+    const EDGE = 380;
+    const final = nodes.map((n) => ({ x: n.x!, y: n.y! }));
+    const delay = nodes.map((n, i) => depth.get(n.slug)! * STAG + ((i * 37) % 11) * 8);
+    const index = new Map(nodes.map((n, i) => [n, i]));
+    const edgeStart = links.map((l) => {
+      const s = index.get(l.source as N)!;
+      const t = index.get(l.target as N)!;
+      return strong.has(l.type) ? delay[s] + 240 : Math.max(delay[s], delay[t]) + 420;
+    });
+    const end = Math.max(...delay.map((d) => d + NODE), ...edgeStart.map((d) => d + EDGE));
+    setRevealing(true);
+    lineEls.forEach((l) => l.setAttribute('opacity', '0'));
+    return new Promise<void>((done) => {
+      const t0 = performance.now();
+      const pos = (i: number, t: number) => {
+        const p = easeOut(clamp01((t - delay[i]) / NODE));
+        const f = final[i];
+        return { x: f.x * (0.6 + 0.4 * p) * sx, y: f.y * sy - 22 * (1 - p) };
+      };
+      const frame = (now: number) => {
+        const t = now - t0;
+        const at = nodes.map((_, i) => pos(i, t));
+        nodeEls.forEach((a, i) => {
+          const { x, y } = at[i];
+          const raw = clamp01((t - delay[i]) / NODE);
+          a.setAttribute('transform', `translate(${x},${y}) scale(${0.35 + 0.65 * easeBack(raw)})`);
+          a.setAttribute('opacity', String(clamp01(raw * 2.2)));
+        });
+        links.forEach((l, i) => {
+          const s = at[index.get(l.source as N)!];
+          const g = at[index.get(l.target as N)!];
+          const p = easeOut(clamp01((t - edgeStart[i]) / EDGE));
+          const line = lineEls[i];
+          if (strong.has(l.type)) {
+            line.setAttribute('opacity', p > 0 ? '1' : '0');
+            line.setAttribute('x2', String(s.x + (g.x - s.x) * p));
+            line.setAttribute('y2', String(s.y + (g.y - s.y) * p));
+          } else {
+            line.setAttribute('opacity', String(p));
+            line.setAttribute('x2', String(g.x));
+            line.setAttribute('y2', String(g.y));
+          }
+          line.setAttribute('x1', String(s.x));
+          line.setAttribute('y1', String(s.y));
+        });
+        if (t < end) return void requestAnimationFrame(frame);
+        nodeEls.forEach((a) => a.removeAttribute('opacity'));
+        lineEls.forEach((l) => l.removeAttribute('opacity'));
+        setRevealing(false);
+        done();
+      };
+      requestAnimationFrame(frame);
+    });
+  };
+
+  // Ambient signal: a dot runs down a read-first arrow and, when it arrives, often carries on along
+  // one of the arrows leaving that note, so the map shows ideas feeding the ones built on them.
+  // Pauses while the map is off screen, the tab is hidden, or the reader is hovering a node.
+  XGraph.prototype.pulse = function (svg, layer, links, getScale) {
+    const down = links.filter((l) => strong.has(l.type));
+    if (!down.length) return;
+    const from = new Map<N, E[]>();
+    for (const l of down) {
+      const s = l.source as N;
+      if (!from.has(s)) from.set(s, []);
+      from.get(s)!.push(l);
+    }
+    const roots = down.filter((l) => !down.some((m) => m.target === l.source));
+    type P = { edge: E; t0: number; dot: SVGCircleElement; hops: number };
+    const live: P[] = [];
+    const MAX = 4;
+    const HOP = 1100;
+    let visible = true;
+    let next = 0;
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(svg);
+    }
+    const spawn = (edge: E, now: number, hops = 0) => {
+      const dot = el('circle', { r: 2.4, class: 'pulse' });
+      layer.append(dot);
+      live.push({ edge, t0: now, dot, hops });
+    };
+    const tick = (now: number) => {
+      requestAnimationFrame(tick);
+      const idle = visible && !document.hidden && !svg.classList.contains('focusing') && !svg.classList.contains('filtered');
+      if (idle && now > next && live.length < MAX) {
+        const pool = roots.length && Math.random() < 0.7 ? roots : down;
+        spawn(pool[Math.floor(Math.random() * pool.length)], now);
+        next = now + 650 + Math.random() * 700;
+      }
+      const [sx, sy] = getScale();
+      for (let i = live.length - 1; i >= 0; i--) {
+        const p = live[i];
+        const t = (now - p.t0) / HOP;
+        const s = p.edge.source as N;
+        const g = p.edge.target as N;
+        if (t >= 1) {
+          p.dot.remove();
+          live.splice(i, 1);
+          const onward = from.get(g);
+          if (idle && onward && p.hops < 3 && Math.random() < 0.75) {
+            spawn(onward[Math.floor(Math.random() * onward.length)], now, p.hops + 1);
+          }
+          continue;
+        }
+        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        p.dot.setAttribute('cx', String((s.x! + (g.x! - s.x!) * e) * sx));
+        p.dot.setAttribute('cy', String((s.y! + (g.y! - s.y!) * e) * sy));
+        p.dot.setAttribute('opacity', String(Math.min(1, t * 6, (1 - t) * 6) * (idle ? 0.85 : 0.2)));
+      }
+    };
+    requestAnimationFrame(tick);
+  };
+
   customElements.define('x-graph', XGraph);
 </script>
 
@@ -548,7 +722,7 @@ import { url } from '../lib/url';
     fill: transparent;
     stroke: none;
   }
-  .global-graph :global(.node circle:not(.hit)),
+  .global-graph :global(.node circle:not(.hit, .ring, .ripple)),
   .global-graph :global(.node rect),
   .global-graph :global(.node path) {
     fill: var(--paper);
@@ -568,6 +742,41 @@ import { url } from '../lib/url';
   .global-graph :global(.node.status-stub :is(circle, rect, path)) {
     stroke: var(--ink-faint);
     stroke-dasharray: 2 1.6;
+  }
+  .global-graph :global(.pulse) {
+    fill: var(--role-activation);
+    pointer-events: none;
+  }
+  .global-graph :global(.node .ring),
+  .global-graph :global(.node .ripple) {
+    fill: none;
+    stroke: var(--role-activation);
+    stroke-width: 1.3;
+    pointer-events: none;
+  }
+  .global-graph :global(.node .ring) {
+    stroke-opacity: 0.5;
+  }
+  .global-graph :global(.node .ripple) {
+    stroke-opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .global-graph :global(.node .ripple) {
+      animation: graph-ripple 2.6s var(--ease-fade) 1.4s infinite;
+    }
+  }
+  @keyframes graph-ripple {
+    0% {
+      stroke-opacity: 0.6;
+      transform: scale(1);
+    }
+    60%,
+    100% {
+      stroke-opacity: 0;
+      transform: scale(2.1);
+    }
   }
   .global-graph :global(.node text) {
     font-size: 11px;
@@ -651,6 +860,11 @@ import { url } from '../lib/url';
     fill: var(--paper);
     stroke: var(--ink);
     stroke-width: 1.3;
+  }
+  .legend svg .ring {
+    fill: none;
+    stroke: var(--role-activation);
+    stroke-opacity: 0.6;
   }
   .legend svg .filled {
     fill: var(--ink);

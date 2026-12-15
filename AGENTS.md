@@ -111,6 +111,7 @@ related: []                      # loosely connected
 sources: [deepseek-v2-report]    # ids from src/content/sources/
 steps: []                        # path notes only: ordered slugs
 status: draft                    # stub | draft | reviewed | verified
+created: 2026-10-16             # day the note was first added; never changes
 updated: 2026-10-16
 ```
 
