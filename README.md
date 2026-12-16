@@ -9,11 +9,11 @@ A visual notebook for learning how ML models are built, one linked idea at a tim
 Counted by [GoatCounter](https://mindlessness.goatcounter.com) and refreshed daily by `.github/workflows/stats.yml`.
 
 <!-- stats:start -->
-Visits in the last 30 days: **0** (updated 2026-12-15).
+Visits in the last 30 days: **7** (updated 2026-12-16).
 
 | Most visited pages | Visits |
 | --- | ---: |
-| [Mindlessness](https://tungnguyenlam.github.io/mindlessness-thingy) | 2 |
+| [Mindlessness](https://tungnguyenlam.github.io/mindlessness-thingy) | 3 |
 | [Sources \| Mindlessness](https://tungnguyenlam.github.io/mindlessness-thingy/sources) | 1 |
 | [Mixture of experts \| Mindlessness](https://tungnguyenlam.github.io/mindlessness-thingy/notes/moe) | 1 |
 | [Transformer block \| Mindlessness](https://tungnguyenlam.github.io/mindlessness-thingy//notes/transformer-block) | 1 |
